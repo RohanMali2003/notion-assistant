@@ -1224,6 +1224,18 @@ def test_webhook_telegram_compound_correction_integration(mock_genai_cls, mock_t
     assert "Added to Reading List" in sent_text
 
 
+def test_ocean_debug_endpoint():
+    from app.main import app
+    client = TestClient(app)
+    response = client.get("/ocean/debug")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "healthy"
+    assert "databases" in data
+    assert "recent_events" in data
+
+
+
 
 
 

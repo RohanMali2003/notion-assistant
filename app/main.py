@@ -81,6 +81,14 @@ from app.weekly_digest_service import execute_weekly_digest_pipeline
 from app.whatsapp_client import WhatsAppAssistantClient
 from app.workspace_service import add_entries_to_workspace_target
 
+import time
+from app.core.logging import (
+    clear_request_context,
+    generate_trace_id,
+    log_request_summary,
+    set_request_context,
+)
+
 # Alias for backwards compatibility
 _handle_module_action = execute_module_action
 
@@ -92,6 +100,21 @@ app = FastAPI(
     description="FastAPI service handling Notion, WhatsApp, Telegram, and Motion API events.",
     version="1.0.0",
 )
+
+
+@app.middleware("http")
+async def structured_logging_middleware(request: Request, call_next):
+    """Contextual request tracing and timing middleware."""
+    req_id = request.headers.get("X-Request-ID") or generate_trace_id("req")
+    corr_id = request.headers.get("X-Correlation-ID") or req_id
+    set_request_context(request_id=req_id, correlation_id=corr_id, channel="http")
+    try:
+        response = await call_next(request)
+        response.headers["X-Request-ID"] = req_id
+        return response
+    finally:
+        clear_request_context()
+
 
 # Mount Ocean Motion Subsystem API Router
 app.include_router(motion_api_router)
@@ -105,6 +128,47 @@ app.include_router(motion_api_router)
 def health_check():
     """Health check endpoint for uptime monitors and container probes."""
     return WebhookResponse(status="ok")
+
+
+@app.get("/ocean/debug")
+def ocean_debug_status():
+    """Lightweight observability and diagnostic endpoint."""
+    from datetime import datetime, timezone
+    from app.bootstrap import container
+
+    events = container.event_bus.get_recent_events(limit=15)
+    recent_events_summary = [
+        {
+            "event_id": e.event_id,
+            "event_type": e.event_type,
+            "correlation_id": e.correlation_id,
+            "timestamp": e.timestamp,
+            "sender_id": e.sender_id,
+            "payload_preview": str(e.payload)[:100],
+        }
+        for e in events
+    ]
+
+    ocean_db_exists = os.path.exists("data/ocean.db")
+    finance_db_exists = os.path.exists("data/ocean_finances.db")
+
+    return {
+        "status": "healthy",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "databases": {
+            "ocean_db": {
+                "exists": ocean_db_exists,
+                "size_bytes": os.path.getsize("data/ocean.db") if ocean_db_exists else 0,
+            },
+            "ocean_finances_db": {
+                "exists": finance_db_exists,
+                "size_bytes": os.path.getsize("data/ocean_finances.db") if finance_db_exists else 0,
+            },
+        },
+        "recent_events_count": len(events),
+        "recent_events": recent_events_summary,
+    }
+
 
 
 @app.get("/webhook")
