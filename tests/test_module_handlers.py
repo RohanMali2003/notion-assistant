@@ -92,3 +92,63 @@ async def test_fast_path_undo_rollback():
         args = mock_exec.call_args[0]
         assert args[0] == "ROLLBACK"
         assert args[1].command == "ROLLBACK_LAST"
+
+
+@pytest.mark.anyio
+async def test_query_pending_respects_limit_and_returns_full_list():
+    mock_notion = MagicMock()
+    # Provide 7 tasks (more than the old hardcoded limit of 5)
+    mock_tasks = [
+        {"title": f"Task {i}", "page_id": f"p{i}", "due_date": "2026-08-30"}
+        for i in range(1, 8)
+    ]
+    mock_notion.get_pending.return_value = mock_tasks
+
+    analysis = TaskAnalysis(intent="QUERY_PENDING", limit=50)
+
+    reply = await handler_registry.execute(
+        module="TASKS",
+        parsed_result=analysis,
+        text="give me a list of the tasks that I have to do now no time limit",
+        notion_client=mock_notion,
+        sender_id="test_user_tasks_full",
+    )
+
+    # Verify all 7 tasks are returned in output
+    assert "Pending Tasks (7):" in reply
+    for i in range(1, 8):
+        assert f"Task {i}" in reply
+    # Verify get_pending was called with limit=50
+    mock_notion.get_pending.assert_called_once_with(
+        limit=50,
+        offset=0,
+        priority=None,
+        tag=None,
+    )
+
+
+@pytest.mark.anyio
+async def test_query_pending_pagination_followup():
+    mock_notion = MagicMock()
+    mock_notion.get_pending.return_value = [
+        {"title": "Task 6", "page_id": "p6", "due_date": "2026-08-30"}
+    ]
+
+    analysis = TaskAnalysis(intent="QUERY_PENDING", is_followup=True)
+
+    reply = await handler_registry.execute(
+        module="TASKS",
+        parsed_result=analysis,
+        text="others?",
+        notion_client=mock_notion,
+        sender_id="test_user_tasks_pagination",
+    )
+
+    # Verify offset was applied for followup
+    mock_notion.get_pending.assert_called_once_with(
+        limit=5,
+        offset=5,
+        priority=None,
+        tag=None,
+    )
+    assert "Task 6" in reply

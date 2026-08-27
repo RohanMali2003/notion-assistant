@@ -137,8 +137,24 @@ def _dispatch_atomic_step(
             due_date=step.due_date,
         )
         if created:
-            return f"📌 Created task '{title}'."
+            due_info = f" (Due: {step.due_date})" if step.due_date else ""
+            return f"📌 Created task '{title}'{due_info}."
         return f"⚠️ Could not create task '{title}'."
+
+    # --- 5. Memory Note / Memory Governance ---
+    elif action in (CompoundActionType.MEMORY_NOTE, "MEMORY_NOTE", CompoundActionType.UPDATE_MEMORY, "UPDATE_MEMORY"):
+        from app.graph_memory_service import graph_memory
+        note = step.memory_note or step.target_title or ""
+        entity = step.entity_name or "user preference"
+        if note:
+            node = graph_memory.add_node(
+                name=entity,
+                entity_type="PREFERENCE" if "prefer" in note.lower() or "preference" in entity.lower() else "TOPIC",
+                summary=note,
+                status="ACTIVE",
+            )
+            return f"🧠 Saved memory for '{node['name']}': {note}"
+        return "⚠️ Empty memory note."
 
     else:
         return f"❓ Unsupported compound action: {action}"

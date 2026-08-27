@@ -32,10 +32,17 @@ class StrategicContextRetriever:
 
     def assemble_context(self, query: Optional[str] = None) -> MotionContext:
         """Dynamically assemble structured strategic context."""
-        # 1. Identity (always loaded)
-        identity: MotionIdentity = self.storage.load_identity()
+        # 0. Tier 1 Strategic Constitution (Bedrock Invariants)
+        constitution = self.storage.load_constitution()
 
-        # 2. Current Trajectory (always loaded)
+        # 1. Tier 2 Strategic Portfolio & Capital Model
+        portfolio = self.storage.load_portfolio()
+        capital_state = self.storage.load_capital_state()
+        from app.core.capital import capital_ledger_engine
+        capital_velocity = capital_ledger_engine.calculate_velocity(window_days=7)
+
+        # 2. Identity & Trajectory
+        identity: MotionIdentity = self.storage.load_identity()
         trajectory: MotionTrajectory = self.storage.load_trajectory()
 
         # 3. Active Initiatives ONLY (exclude archived / completed / abandoned)
@@ -82,6 +89,10 @@ class StrategicContextRetriever:
         context = MotionContext(
             identity=identity,
             trajectory=trajectory,
+            constitution=constitution,
+            portfolio=portfolio,
+            capital_balances=capital_state.balances,
+            capital_velocity_7d=capital_velocity,
             active_initiatives=active_initiatives,
             active_overrides=active_overrides,
             recent_weekly_reviews=review_dicts,
@@ -96,26 +107,40 @@ class StrategicContextRetriever:
         """Format the MotionContext into a concise, structured markdown string for the system prompt."""
         sections: List[str] = []
 
-        # 1. Identity
-        id_lines = [
-            f"**Education / Role:** {context.identity.education}",
-            f"**Career Goals:** {', '.join(context.identity.career_goals) if context.identity.career_goals else 'N/A'}",
-            f"**Long-term Ambitions:** {', '.join(context.identity.long_term_ambitions) if context.identity.long_term_ambitions else 'N/A'}",
-            f"**Core Constraints:** {', '.join(context.identity.core_constraints) if context.identity.core_constraints else 'N/A'}",
-        ]
-        sections.append("### 1. User Identity (Stable Core)\n" + "\n".join(id_lines))
+        # 0. Tier 1 Strategic Constitution (Bedrock Invariants)
+        if context.constitution:
+            const = context.constitution
+            const_lines = [
+                f"**Core Mission:** {const.mission}",
+                f"**Strategic Identity:** {const.strategic_identity}",
+                f"**Decision Hierarchy:** {' > '.join(const.decision_hierarchy)}",
+                f"**Market Value Principle:** {const.market_value_principle}",
+                f"**Long-Term Principle:** {const.long_term_principle}",
+                f"**Success Pillars:** {', '.join(const.definition_of_success.keys())}",
+            ]
+            sections.append("### 0. Tier 1 Strategic Constitution (Immutable Invariants)\n" + "\n".join(const_lines))
 
-        # 2. Trajectory
-        traj_lines = [
-            f"**Current Phase:** {context.trajectory.current_phase}",
-            f"**Current Direction:** {getattr(context.trajectory, 'current_direction', '') or getattr(context.trajectory, 'target_direction', '')}",
-            f"**Momentum:** {context.trajectory.momentum.value if hasattr(context.trajectory.momentum, 'value') else context.trajectory.momentum}",
-            f"**Biggest Opportunity:** {context.trajectory.biggest_opportunity}",
-            f"**Biggest Risk:** {context.trajectory.biggest_risk}",
-        ]
-        sections.append("### 2. Strategic Trajectory\n" + "\n".join(traj_lines))
+        # 1. Tier 2 Strategic Portfolio & Holdings
+        if context.portfolio:
+            port = context.portfolio
+            port_lines = [
+                f"**Current Strategic Phase:** {port.current_phase}",
+                "**Portfolio Positions:**",
+            ]
+            for p in port.positions:
+                port_lines.append(f"- **{p.name}** [{p.category} | Target: {p.target_allocation_pct:.0f}% | Momentum: {p.momentum}]: {p.expected_return}")
+            sections.append("### 1. Tier 2 Strategic Portfolio (Asset Allocations)\n" + "\n".join(port_lines))
 
-        # 3. Active Initiatives
+        # 2. 7-Dimensional Capital State
+        if context.capital_balances:
+            cap_lines = [
+                f"**Current Capital Reserves:** {context.capital_balances.to_formatted_string()}",
+            ]
+            if context.capital_velocity_7d:
+                cap_lines.append(f"**7-Day Capital Velocity:** {context.capital_velocity_7d.to_formatted_string()}")
+            sections.append("### 2. Multi-Capital Accounting State\n" + "\n".join(cap_lines))
+
+        # 3. Active Strategic Initiatives
         if context.active_initiatives:
             init_lines = [
                 f"- **{init.title}** [{init.strategic_importance.value} / {init.horizon.value}]: {init.description} *(Momentum: {init.momentum.value})*"
@@ -149,7 +174,7 @@ class StrategicContextRetriever:
         # 6. Due / Pending Decisions
         if context.due_decisions:
             dec_lines = [
-                f"- [ID: `{d.id}` | {d.status.value}] **Q:** {d.decision_title} | **Rec:** {d.recommendation} | **Scheduled:** {d.review_scheduled_for}"
+                f"- [ID: `{d.id}` | {d.status.value}] **Q:** {d.decision_title or d.question} | **Rec:** {d.recommendation}"
                 for d in context.due_decisions
             ]
             sections.append("### 6. Pending / Due Decisions in Journal\n" + "\n".join(dec_lines))
@@ -157,18 +182,10 @@ class StrategicContextRetriever:
         # 7. Active Conclusions (Evidence-Backed)
         if context.relevant_conclusions:
             conc_lines = [
-                f"- [{c.confidence.value} CONFIDENCE] {c.statement} *(Reasoning: {c.confidence_reasoning})*"
+                f"- [{c.confidence_level.value if hasattr(c, 'confidence_level') else 'MED'} CONFIDENCE] {c.statement}"
                 for c in context.relevant_conclusions
             ]
             sections.append("### 7. Active Strategic Conclusions\n" + "\n".join(conc_lines))
-
-        # 8. Recent Observations
-        if context.relevant_observations:
-            obs_lines = [
-                f"- [{o.category} | n={o.frequency}] {o.observation_summary}"
-                for o in context.relevant_observations
-            ]
-            sections.append("### 8. Recent Supporting Observations\n" + "\n".join(obs_lines))
 
         return "\n\n".join(sections)
 

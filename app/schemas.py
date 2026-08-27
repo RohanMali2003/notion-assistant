@@ -78,7 +78,10 @@ class TaskAnalysis(BaseModel):
     priority_filter: Optional[Literal["High", "Medium", "Low"]] = None
     tag_filter: Optional[str] = None
     offset: int = 0
-    limit: int = 5
+    limit: int = Field(
+        default=50,
+        description="Max number of tasks to return for query intent (default 50 for full/unbounded queries, or specific number requested by user)."
+    )
     is_followup: bool = False
 
 
@@ -550,6 +553,8 @@ class CompoundActionType(str, Enum):
     MARK_DONE       = "MARK_DONE"        # Mark single task done
     BATCH_MARK_DONE = "BATCH_MARK_DONE"  # Mark multiple tasks done
     CREATE_TASK     = "CREATE_TASK"      # Create a new task
+    MEMORY_NOTE     = "MEMORY_NOTE"      # Note or preference to save in long-term memory / Knowledge Graph
+    UPDATE_MEMORY   = "UPDATE_MEMORY"    # Update status or fact in long-term memory / Knowledge Graph
 
 
 class CompoundAction(BaseModel):
@@ -581,6 +586,14 @@ class CompoundAction(BaseModel):
     due_date: Optional[str] = Field(
         default=None,
         description="Optional due date in YYYY-MM-DD format if creating or updating task."
+    )
+    memory_note: Optional[str] = Field(
+        default=None,
+        description="Fact, preference, or note content to save into Knowledge Graph for MEMORY_NOTE or UPDATE_MEMORY."
+    )
+    entity_name: Optional[str] = Field(
+        default=None,
+        description="Entity or topic name for MEMORY_NOTE or UPDATE_MEMORY (e.g. 'task viewing preference')."
     )
 
 

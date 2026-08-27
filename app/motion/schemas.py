@@ -16,6 +16,10 @@ from app.motion.spec import (
     TrajectoryMomentum,
     VelocityVector,
 )
+from app.core.capital import CapitalLedgerState, CapitalTransaction, CapitalVector
+from app.core.constitution import StrategicConstitution
+from app.core.portfolio import PortfolioPosition, StrategicPortfolio
+from app.executive.council import ExecutiveCouncilDeliberation
 
 
 def utc_now_iso() -> str:
@@ -213,6 +217,10 @@ class MotionContext(BaseModel):
     """Dynamically assembled strategic context for Motion prompt."""
     identity: MotionIdentity
     trajectory: MotionTrajectory
+    constitution: Optional[StrategicConstitution] = Field(default=None, description="Tier 1 Strategic Constitution (Invariants).")
+    portfolio: Optional[StrategicPortfolio] = Field(default=None, description="Tier 2 Strategic Portfolio holdings.")
+    capital_balances: Optional[CapitalVector] = Field(default=None, description="Current 7-dimensional Capital reserves.")
+    capital_velocity_7d: Optional[CapitalVector] = Field(default=None, description="7-day net capital shift velocity.")
     active_initiatives: List[MotionInitiative] = Field(default_factory=list)
     active_overrides: List[HumanOverride] = Field(default_factory=list)
     recent_weekly_reviews: List[Dict[str, Any]] = Field(default_factory=list)
@@ -231,6 +239,7 @@ class MotionConsultationResponse(BaseModel):
     cited_evidence_summary: List[str] = Field(default_factory=list, description="Observations and evidence cited.")
     reply_text: str = Field(..., description="User-facing formatted markdown message.")
     attribution_tree: Optional[CausalAttributionTree] = Field(default=None, description="Provenance tree if requested.")
+    council_deliberation: Optional[ExecutiveCouncilDeliberation] = Field(default=None, description="Multi-mind council deliberation if triggered.")
 
 
 # --- Motion v3 Schemas ---

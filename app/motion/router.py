@@ -8,6 +8,10 @@ import logging
 import re
 from typing import Optional, Tuple
 
+from app.core.capital import capital_ledger_engine
+from app.core.constitution import constitution_engine
+from app.core.portfolio import portfolio_engine
+from app.executive import chief_of_staff
 from app.motion.accountability import accountability_monitor
 from app.motion.attribution import multi_hop_attribution_engine
 from app.motion.drift_detector import drift_detector
@@ -144,18 +148,83 @@ class PersonaRouter:
                 briefing = executive_briefing_engine.generate_briefing(window_days=7, save_briefing=True)
                 return briefing.formatted_markdown_briefing
 
-            # Check 7: Socratic Pre-Mortem ("pre-mortem <topic>", "socratic <topic>")
+            # Check 7: Executive Staff Council Deliberation ("council <inquiry>", "staff <inquiry>", "deliberate <inquiry>")
+            match_council = re.match(r"(?:council|staff|deliberate|evaluate\s+opportunity)\s+(.+)", lower_query)
+            if match_council:
+                proposal_text = match_council.group(1).strip()
+                deliberation = chief_of_staff.deliberate(proposal_text)
+                return deliberation.formatted_markdown
+
+            # Check 8: Constitution ("constitution", "invariants", "show constitution")
+            if lower_query in ("constitution", "invariants", "show constitution", "strategic constitution", "rules"):
+                const = constitution_engine.load_constitution()
+                lines = [
+                    f"# 📜 {const.name} (Version {const.version})",
+                    f"**Ratified At:** `{const.ratified_at}` | **Last Reviewed:** `{const.last_reviewed_at}`\n",
+                    f"### 1. Core Mission\n{const.mission}\n",
+                    f"### 2. Strategic Identity\n{const.strategic_identity}\n",
+                    f"### 3. Four Pillars of Success",
+                ]
+                for pillar, desc in const.definition_of_success.items():
+                    lines.append(f"- **{pillar}:** {desc}")
+                lines.append(f"\n### 4. Decision Hierarchy\n{' > '.join(const.decision_hierarchy)}")
+                lines.append(f"\n### 5. Market Value Principle\n> *\"{const.market_value_principle}\"*")
+                lines.append(f"\n### 6. Long-Term Litmus Test\n> *\"{const.long_term_principle}\"*")
+                return "\n".join(lines)
+
+            # Check 9: Strategic Portfolio ("portfolio", "show portfolio", "holdings", "allocations")
+            if lower_query in ("portfolio", "show portfolio", "holdings", "allocations", "asset allocation"):
+                port = portfolio_engine.load_portfolio()
+                lines = [
+                    f"# 💼 Strategic Portfolio Holdings",
+                    f"**Current Phase:** `{port.current_phase}`\n",
+                    f"| Position | Category | Target % | Momentum | Expected Return |",
+                    f"| :--- | :--- | :--- | :--- | :--- |",
+                ]
+                for p in port.positions:
+                    lines.append(f"| **{p.name}** | {p.category} | {p.target_allocation_pct:.0f}% | `{p.momentum}` | {p.expected_return[:45]}... |")
+                lines.append("\n**Current Strategic Risks:**")
+                for r in port.current_risks:
+                    lines.append(f"- ⚠️ {r}")
+                lines.append("\n**Asymmetric Opportunities:**")
+                for o in port.current_opportunities:
+                    lines.append(f"- 🚀 {o}")
+                return "\n".join(lines)
+
+            # Check 10: Multi-Capital Accounting ("capital", "capital report", "balances", "capital ledger")
+            if lower_query in ("capital", "capital report", "balances", "capital ledger", "show capital"):
+                cap_state = capital_ledger_engine.load_state()
+                cap_vel = capital_ledger_engine.calculate_velocity(window_days=7)
+                lines = [
+                    f"# 💎 Multi-Capital Accounting Ledger",
+                    f"**Current Reserves:** {cap_state.balances.to_formatted_string()}",
+                    f"**7-Day Velocity Vector:** {cap_vel.to_formatted_string()}\n",
+                    f"### Capital Reserves Breakdown",
+                    f"- 💻 **Technical Capital:** `{cap_state.balances.technical:.1f}`",
+                    f"- 💰 **Financial Capital:** `{cap_state.balances.financial:.1f}`",
+                    f"- 🤝 **Social Capital:** `{cap_state.balances.social:.1f}`",
+                    f"- 🏆 **Reputational Capital:** `{cap_state.balances.reputational:.1f}`",
+                    f"- 📚 **Knowledge Capital:** `{cap_state.balances.knowledge:.1f}`",
+                    f"- ⚡ **Execution Capital:** `{cap_state.balances.execution:.1f}`",
+                    f"- 🧠 **Health & Stamina Capital:** `{cap_state.balances.health:.1f}`",
+                ]
+                if cap_state.transactions:
+                    lines.append(f"\n### Recent Capital Transactions (Last {min(5, len(cap_state.transactions))})")
+                    for tx in reversed(cap_state.transactions[-5:]):
+                        lines.append(f"- `{tx.timestamp[:10]}` **[{tx.activity_type}]** {tx.description} ({tx.delta.to_formatted_string()})")
+                return "\n".join(lines)
+
+            # Check 11: Socratic Pre-Mortem ("pre-mortem <topic>", "socratic <topic>")
             match_socratic = re.match(r"(?:pre-mortem|premortem|socratic|inversion)\s+(.+)", lower_query)
             if match_socratic:
                 target_topic = match_socratic.group(1).strip()
                 inquiry = socratic_engine.conduct_inquiry(topic=target_topic)
                 return socratic_engine.format_socratic_response(inquiry)
 
-            # Check 8: Scenario Simulation ("scenario <topic>", "simulate <topic>")
+            # Check 12: Scenario Simulation ("scenario <topic>", "simulate <topic>")
             match_scenario = re.match(r"(?:scenario|simulate)\s+(.+)", lower_query)
             if match_scenario:
                 sim_text = match_scenario.group(1).strip()
-                # Parse simple delta or fallback to standard reallocation
                 sim_req = ScenarioSimulationRequest(
                     scenario_name=sim_text.capitalize(),
                     description=sim_text,

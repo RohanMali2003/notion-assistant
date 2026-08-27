@@ -71,11 +71,66 @@ from app.motion.mentorship_service import (
     motion_mentorship_service,
 )
 from app.motion.review_service import MotionReviewService, motion_review_service
+from app.core.capital import (
+    CapitalLedgerEngine,
+    CapitalLedgerState,
+    CapitalTransaction,
+    CapitalVector,
+    capital_ledger_engine,
+)
+from app.core.constitution import (
+    ConstitutionEngine,
+    StrategicConstitution,
+    constitution_engine,
+)
+from app.core.portfolio import (
+    PortfolioEngine,
+    PortfolioPosition,
+    StrategicPortfolio,
+    portfolio_engine,
+)
+from app.executive import (
+    ChiefOfStaff,
+    DevilsAdvocate,
+    ExecutiveCoach,
+    ExecutiveCouncilDeliberation,
+    ExecutiveCouncilFormatter,
+    InvestmentAdvisor,
+    OperationsManager,
+    chief_of_staff,
+    council_formatter,
+    devils_advocate,
+    executive_coach,
+    investment_advisor,
+    operations_manager,
+)
 from app.motion.router import PersonaRouter, persona_router
 from app.motion.api import motion_api_router
 
 __all__ = [
     "motion_api_router",
+    "StrategicConstitution",
+    "constitution_engine",
+    "PortfolioPosition",
+    "StrategicPortfolio",
+    "portfolio_engine",
+    "CapitalVector",
+    "CapitalTransaction",
+    "CapitalLedgerState",
+    "capital_ledger_engine",
+    "ChiefOfStaff",
+    "chief_of_staff",
+    "ExecutiveCoach",
+    "executive_coach",
+    "OperationsManager",
+    "operations_manager",
+    "DevilsAdvocate",
+    "devils_advocate",
+    "InvestmentAdvisor",
+    "investment_advisor",
+    "ExecutiveCouncilDeliberation",
+    "ExecutiveCouncilFormatter",
+    "council_formatter",
     "BurnoutRiskLevel",
     "ConfidenceLevel",
     "DecisionStatus",

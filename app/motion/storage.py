@@ -18,6 +18,9 @@ import shutil
 import tempfile
 from typing import Any, Dict, List, Optional
 
+from app.core.capital import CapitalLedgerState, CapitalTransaction, CapitalVector, capital_ledger_engine
+from app.core.constitution import StrategicConstitution, constitution_engine
+from app.core.portfolio import PortfolioPosition, StrategicPortfolio, portfolio_engine
 from app.motion.schemas import (
     CognitiveEnergyReport,
     DecisionJournalEntry,
@@ -46,6 +49,9 @@ class MotionStorage:
         self.base_dir = base_dir
         self.identity_file = os.path.join(self.base_dir, "identity.json")
         self.trajectory_file = os.path.join(self.base_dir, "trajectory.json")
+        self.constitution_file = os.path.join(self.base_dir, "constitution.json")
+        self.portfolio_file = os.path.join(self.base_dir, "portfolio.json")
+        self.capital_file = os.path.join(self.base_dir, "capital_ledger.json")
         self.initiatives_file = os.path.join(self.base_dir, "initiatives.json")
         self.decision_journal_file = os.path.join(self.base_dir, "decision_journal.json")
         self.overrides_file = os.path.join(self.base_dir, "overrides.json")
@@ -94,6 +100,15 @@ class MotionStorage:
             )
             self.save_trajectory(default_trajectory)
 
+        if not os.path.exists(self.constitution_file):
+            self.save_constitution(StrategicConstitution())
+
+        if not os.path.exists(self.portfolio_file):
+            self.save_portfolio(StrategicPortfolio())
+
+        if not os.path.exists(self.capital_file):
+            self.save_capital_state(CapitalLedgerState())
+
         if not os.path.exists(self.initiatives_file):
             self._write_json_atomic(self.initiatives_file, [])
 
@@ -127,6 +142,35 @@ class MotionStorage:
         except Exception as exc:
             logger.error("Error reading JSON file %s: %s", file_path, exc)
             return default
+
+    # --- Tier 1 Constitution ---
+    def load_constitution(self) -> StrategicConstitution:
+        """Load Tier 1 Strategic Constitution."""
+        data = self._read_json_safe(self.constitution_file, {})
+        return StrategicConstitution.model_validate(data) if data else StrategicConstitution()
+
+    def save_constitution(self, constitution: StrategicConstitution) -> None:
+        """Save Strategic Constitution."""
+        self._write_json_atomic(self.constitution_file, constitution.model_dump())
+
+    # --- Tier 2 Portfolio & Capital ---
+    def load_portfolio(self) -> StrategicPortfolio:
+        """Load Tier 2 Strategic Portfolio."""
+        data = self._read_json_safe(self.portfolio_file, {})
+        return StrategicPortfolio.model_validate(data) if data else StrategicPortfolio()
+
+    def save_portfolio(self, portfolio: StrategicPortfolio) -> None:
+        """Save Strategic Portfolio."""
+        self._write_json_atomic(self.portfolio_file, portfolio.model_dump())
+
+    def load_capital_state(self) -> CapitalLedgerState:
+        """Load 7-dimensional Capital Ledger State."""
+        data = self._read_json_safe(self.capital_file, {})
+        return CapitalLedgerState.model_validate(data) if data else CapitalLedgerState()
+
+    def save_capital_state(self, state: CapitalLedgerState) -> None:
+        """Save Capital Ledger State."""
+        self._write_json_atomic(self.capital_file, state.model_dump())
 
     # --- Identity ---
     def load_identity(self) -> MotionIdentity:

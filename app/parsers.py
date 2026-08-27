@@ -46,7 +46,7 @@ STAGE1_SYSTEM_INSTRUCTION = (
     "- DIGEST: Requests for weekly velocity summaries, weekly review, or retrospective (e.g. 'how was my week?', 'weekly digest', 'weekly velocity', 'run weekly review').\n"
     "- MOTION: Strategic trajectory inquiries, mentorship questions, accountability check-ins, or explicit @motion requests ('@motion what is my biggest opportunity?', 'motion: evaluate my trajectory', 'strategic review of my projects', 'what are my biggest strategic risks?').\n"
     "- SEARCH: Inquiries querying past notes, search questions, folder exploration (e.g. 'what's in my notes?', 'what is in miscellaneous?', 'show my notes folder'), document inspection (e.g. 'what's in that year one budget?', 'tell me what's in finances for umass fall', 'did I write about finances for umass?'), archive suggestions (e.g. 'archive year one budget', 'send to archive'), or requests for information from the user's second brain.\n"
-    "- COMPOUND: A single message that clearly contains 2 or more distinct task-management actions that would each individually map to different modules (e.g. 'archive all Read & Annotate tasks, set X to high priority, and move these books to reading list', 'delete those tasks, set the other ones to low priority, and add these to reading list'). Use COMPOUND when the message is a multi-step cleanup or reorganisation instruction. Do NOT use for a single action even if complex.\n"
+    "- COMPOUND: A single message that clearly contains 2 or more distinct actions across modules (e.g. 'make a quick note of this that X and give me a scheduled reminder for tomorrow morning to Y', 'remember that X and set a reminder for tomorrow', 'archive all Read & Annotate tasks, set X to high priority, and move these books to reading list', 'delete those tasks and put them in reading list'). Use COMPOUND whenever the message contains multiple atomic actions (such as memory note + task creation, or multi-step cleanup). Do NOT use for a single action even if complex.\n"
     "- FINANCES: Logging expenditures or expenses (e.g. 'spent $18 at Target', 'paid $700 rent', 'bought $14 lunch at Blue Wall with Chase', 'gas $35'), logging income ('received $500 stipend', 'got paid $1200'), querying spending or budget ('how much did I spend this week?', 'what did I spend on groceries this month?', 'show my finances', 'spending breakdown'), tracking bills or subscriptions ('upcoming bills', 'how much is mint mobile?'), roommate expense splits ('split $90 grocery bill 3-ways with Rehan and Alex', 'rehan paid me $30 for dinner'), and wire transfers or remittances ('wired 200000 INR to Chase', 'sent $2000 remittance').\n"
     "Pass the raw user message into the raw_text field."
 )
@@ -197,8 +197,8 @@ STAGE2_TASKS_INSTRUCTION = (
     "Extract task management details from the user message:\n"
     "- CREATE_TASK: Adding a new task, with optional priority (High/Medium/Low), tag, due_date (YYYY-MM-DD), description.\n"
     "- UPDATE_TASK: Updating status of an existing task (In progress/Done/Not started) or due date.\n"
-    "- QUERY_TODAY: Querying tasks due today.\n"
-    "- QUERY_PENDING: Querying pending or upcoming tasks. If user asks for high/medium/low priority (e.g. 'high priority tasks', 'urgent tasks'), set priority_filter='High' (or Medium/Low). If user asks 'others?', 'more', 'next', 'what else?', set is_followup=True and intent='QUERY_PENDING'.\n"
+    "- QUERY_TODAY: Querying tasks due today. Default limit=50.\n"
+    "- QUERY_PENDING: Querying pending or upcoming tasks. If user asks for high/medium/low priority (e.g. 'high priority tasks', 'urgent tasks'), set priority_filter='High' (or Medium/Low). If user asks for 'all', 'entire list', 'no time limit', 'everything', 'all tasks', set limit=100. If user requests a specific number (e.g. 'top 10', 'first 3'), set limit accordingly. Default limit is 50 for general task queries. If user asks 'others?', 'more', 'next', 'what else?', set is_followup=True and intent='QUERY_PENDING'.\n"
     "- DAILY_LOG: Recording daily notes or log entry."
 )
 
@@ -331,9 +331,9 @@ def parse_search_stage2(text: str, context: Optional[str] = None) -> SearchQuery
 
 
 STAGE2_COMPOUND_INSTRUCTION = (
-    "Extract a multi-step compound plan from the user's message. The user has given multiple distinct task-management instructions in one message.\n"
+    "Extract a multi-step compound plan from the user's message. The user has given multiple distinct instructions across tasks and memory governance in one message.\n"
     "Return a CompoundPlan with a 'steps' list. Resolve pronouns and coreferences so each step is self-contained:\n"
-    "- action_type: One of BATCH_DELETE, ARCHIVE_TASK, TASK_SET_PRIO, BATCH_SET_PRIO, MOVE_TO_LIST, MARK_DONE, BATCH_MARK_DONE, CREATE_TASK.\n"
+    "- action_type: One of BATCH_DELETE, ARCHIVE_TASK, TASK_SET_PRIO, BATCH_SET_PRIO, MOVE_TO_LIST, MARK_DONE, BATCH_MARK_DONE, CREATE_TASK, MEMORY_NOTE, UPDATE_MEMORY.\n"
     "- BATCH_DELETE: Archive all tasks matching a keyword pattern or tag (set target_query to the pattern like 'Read & Annotate').\n"
     "- ARCHIVE_TASK: Archive a single named task (set target_title to the task name).\n"
     "- TASK_SET_PRIO: Set priority on a single named task (set target_title and priority: High/Medium/Low).\n"
@@ -341,7 +341,8 @@ STAGE2_COMPOUND_INSTRUCTION = (
     "- MOVE_TO_LIST: Add items to a workspace list/database (set dest_target e.g. 'Reading List', 'Notes', 'Ideas for projects' and items list of titles).\n"
     "- MARK_DONE: Mark a single named task done (set target_title).\n"
     "- BATCH_MARK_DONE: Mark all tasks matching a keyword/tag done (set target_query).\n"
-    "- CREATE_TASK: Create a new task (set target_title, optional priority, optional due_date).\n"
+    "- CREATE_TASK: Create a new task or scheduled reminder (set target_title, optional priority, optional due_date in YYYY-MM-DD format).\n"
+    "- MEMORY_NOTE / UPDATE_MEMORY: Record or update a preference, note, or fact in memory (set memory_note to the fact/preference and entity_name to the topic or entity name like 'task viewing preference').\n"
     "Order steps logically. Extract all distinct actions mentioned in the message."
 )
 

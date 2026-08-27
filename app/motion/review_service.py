@@ -10,6 +10,10 @@ import hashlib
 import logging
 from typing import Any, Dict, List, Optional
 
+from app.core.capital import capital_ledger_engine
+from app.core.constitution import constitution_engine
+from app.core.portfolio import portfolio_engine
+from app.executive.coach import executive_coach
 from app.motion.drift_detector import StrategicDriftDetector, drift_detector
 from app.motion.evidence_pipeline import EvidencePipeline, evidence_pipeline
 from app.motion.permissions import (
@@ -126,10 +130,13 @@ class MotionReviewService:
             except Exception as err:
                 logger.debug("Decision %s not transitioned: %s", dec.id, err)
 
-        # 4. Detect Wins, Regressions, and Strategic Drift
+        # 4. Compute 7-Day Capital Velocity & Coaching Evaluation
+        cap_vel = capital_ledger_engine.calculate_velocity(window_days=7, reference_date=week_end)
+
         wins = [
             f"Sustained execution across {len(initiatives)} active strategic initiatives.",
             f"Strategic Alignment Score: {drift_report.alignment_score:.1f}% ({drift_report.drift_severity.value}).",
+            f"7-Day Capital Velocity: {cap_vel.to_formatted_string()}",
         ]
         regressions = []
         if len(observations) == 0:
@@ -138,6 +145,12 @@ class MotionReviewService:
             regressions.append(f"Neglected initiatives: {', '.join(drift_report.neglected_initiatives)}.")
         if drift_report.runaway_categories:
             regressions.append(f"Runaway categories: {', '.join(drift_report.runaway_categories)}.")
+
+        coaching_eval = executive_coach.run_weekly_coaching_synthesis(
+            wins=wins,
+            stalls=regressions,
+            hours_logged=drift_report.total_hours_analyzed,
+        )
 
         drift_analysis = (
             f"Strategic Alignment Index is {drift_report.alignment_score:.1f}% with {drift_report.velocity_vector.value} velocity. "
@@ -149,7 +162,7 @@ class MotionReviewService:
             MotionRecommendation(
                 id=f"rec_wreview_{int(now.timestamp())}",
                 conclusion_ids=[c.id for c in conclusions[:2]],
-                question_or_opportunity="Sustain momentum on primary initiative while protecting deep-work blocks",
+                question_or_opportunity="Sustain momentum on primary portfolio position while protecting deep-work blocks",
                 recommendation_text=drift_report.recommendations_for_rebalancing[0] if drift_report.recommendations_for_rebalancing else "Dedicate initial 3-hour morning blocks strictly to core project engineering.",
                 rationale="Prevents cognitive switching costs and accelerates initiative milestone completion.",
                 trade_offs=["Delayed responses to non-urgent incoming requests"],

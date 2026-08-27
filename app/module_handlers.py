@@ -308,10 +308,12 @@ class TasksHandler(BaseModuleHandler):
             p_filter = parsed_task.priority_filter or (last_state.get("priority_filter") if parsed_task.is_followup else None)
             t_filter = parsed_task.tag_filter or (last_state.get("tag_filter") if parsed_task.is_followup else None)
 
+            fetch_limit = parsed_task.limit if getattr(parsed_task, "limit", None) is not None else 50
             today_items = await run_in_threadpool(
                 notion_client.get_today_tasks,
                 priority=p_filter,
                 tag=t_filter,
+                limit=fetch_limit,
             )
 
             if sender_id:
@@ -369,24 +371,20 @@ class TasksHandler(BaseModuleHandler):
                 p_filter = parsed_task.priority_filter or last_state.get("priority_filter")
                 t_filter = parsed_task.tag_filter or last_state.get("tag_filter")
                 offset = last_state.get("last_offset", 0) + 5
+                fetch_limit = 5
             else:
                 p_filter = parsed_task.priority_filter
                 t_filter = parsed_task.tag_filter
                 offset = parsed_task.offset or 0
+                fetch_limit = parsed_task.limit if getattr(parsed_task, "limit", None) is not None else 50
 
-            if p_filter or t_filter or offset > 0:
-                pending_items = await run_in_threadpool(
-                    notion_client.get_pending,
-                    limit=5,
-                    offset=offset,
-                    priority=p_filter,
-                    tag=t_filter,
-                )
-            else:
-                pending_items = await run_in_threadpool(
-                    notion_client.get_pending,
-                    limit=5,
-                )
+            pending_items = await run_in_threadpool(
+                notion_client.get_pending,
+                limit=fetch_limit,
+                offset=offset,
+                priority=p_filter,
+                tag=t_filter,
+            )
 
             if sender_id:
                 conversation_memory.update_query_state(

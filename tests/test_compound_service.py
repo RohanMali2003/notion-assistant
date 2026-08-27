@@ -68,3 +68,41 @@ def test_execute_compound_plan_multi_step_dispatch():
         assert "2. 🔴 Set 'Ask GOATmini to make Ocean a little smarter' to High priority." in reply
         assert "3. 🟢 Set 1 task(s) matching 'learning' to Low priority." in reply
         assert "4. 📚 Added 'The Pragmatic Programmer', 'A Philosophy of Software Design' to Reading List." in reply
+
+
+def test_execute_compound_plan_memory_note_and_create_task(tmp_path):
+    mock_notion = MagicMock()
+    mock_notion.create_task.return_value = {"id": "page_task_1"}
+
+    plan = CompoundPlan(
+        steps=[
+            CompoundAction(
+                action_type=CompoundActionType.MEMORY_NOTE,
+                entity_name="task viewing preference",
+                memory_note="User prefers to see the entire list of tasks when requesting to view tasks, rather than a truncated list.",
+            ),
+            CompoundAction(
+                action_type=CompoundActionType.CREATE_TASK,
+                target_title="Implement task viewing preference in Ocean",
+                due_date="2026-08-28",
+            ),
+        ]
+    )
+
+    with patch("app.graph_memory_service.GraphMemoryService.add_node") as mock_add_node:
+        mock_add_node.return_value = {"name": "task viewing preference", "id": "task_viewing_preference"}
+
+        res = execute_compound_plan(plan, notion_client=mock_notion, sender_id="test_user_rohan")
+
+        assert res["status"] == "ok"
+        assert res["steps_completed"] == 2
+        reply = res["reply_text"]
+        assert "2 steps completed" in reply
+        assert "1. 🧠 Saved memory for 'task viewing preference': User prefers to see the entire list of tasks" in reply
+        assert "2. 📌 Created task 'Implement task viewing preference in Ocean' (Due: 2026-08-28)." in reply
+        mock_notion.create_task.assert_called_once_with(
+            title="Implement task viewing preference in Ocean",
+            priority=None,
+            due_date="2026-08-28",
+        )
+

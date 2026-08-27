@@ -546,10 +546,7 @@ class NotionAssistantClient:
         if self.client is None:
             return []
 
-        if not priority and not tag and offset == 0:
-            fetch_size = limit
-        else:
-            fetch_size = max(100, offset + limit)
+        fetch_size = max(100, offset + limit)
 
         filter_conditions: List[Dict[str, Any]] = [
             {
