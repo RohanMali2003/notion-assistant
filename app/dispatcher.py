@@ -538,6 +538,26 @@ async def _handle_compound(parsed_result: Any, text: str, notion_client: NotionA
     return res.get("reply_text", "Compound actions complete!")
 
 
+async def _handle_finances(parsed_result: Any, text: str, notion_client: NotionAssistantClient, sender_id: Optional[str]) -> str:
+    from app.finance_service import execute_finance_action
+    from app.schemas import FinanceActionAnalysis
+    analysis = parsed_result if isinstance(parsed_result, FinanceActionAnalysis) else FinanceActionAnalysis(item_or_merchant=text)
+    action_fn = _get_app_main_fn("execute_finance_action", execute_finance_action)
+    res = await run_in_threadpool(
+        action_fn,
+        analysis=analysis,
+        notion_client=notion_client,
+        user_id=sender_id,
+    )
+    if sender_id:
+        conversation_memory.update_query_state(
+            sender_id,
+            last_module="FINANCES",
+            last_intent=analysis.action or "LOG_EXPENSE",
+        )
+    return res.get("reply_text", "Finance action recorded.")
+
+
 _ACTION_HANDLERS = {
     "MEMORY_CONTROL": _handle_memory_control,
     "BATCH_TASK_ACTION": _handle_batch_task_action,
@@ -551,6 +571,7 @@ _ACTION_HANDLERS = {
     "DIGEST": _handle_digest,
     "MOTION": _handle_motion,
     "COMPOUND": _handle_compound,
+    "FINANCES": _handle_finances,
 }
 
 

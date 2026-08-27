@@ -46,7 +46,7 @@ TAG_DIRECTORY: Dict[str, Dict[str, Any]] = {
         "description": "University administration, employment forms, dining onboarding, and scholarships.",
     },
     "Finances": {
-        "keywords": {"bank", "tax", "payment", "money", "salary", "expense", "bill", "tuition", "budget", "invoice", "receipt", "investment", "credit"},
+        "keywords": {"bank", "tax", "payment", "money", "salary", "expense", "bill", "tuition", "budget", "invoice", "receipt", "investment", "credit", "chase", "discover", "forex", "wire", "remittance", "target", "stop and shop", "trader joe", "blue wall", "mint mobile", "split", "rent", "icici", "hdfc", "groceries", "stipend", "bursar", "spire"},
         "description": "Personal finances, bills, taxes, payroll, and budget management.",
     },
     "Projects": {

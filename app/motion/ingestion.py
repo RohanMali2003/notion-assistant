@@ -144,8 +144,20 @@ class EvidenceIngestionEngine:
         page_url: Optional[str] = None,
         duration_hours: float = 1.0,
         date: Optional[str] = None,
+        metrics: Optional[Dict[str, Any]] = None,
+        tags: Optional[List[str]] = None,
     ) -> EvidenceItem:
         """Helper for LeetCode algorithm reviews."""
+        all_metrics = {"problem": problem_title, "problems_solved": 1}
+        if metrics:
+            all_metrics.update(metrics)
+
+        all_tags = ["leetcode", "algorithms"]
+        if tags:
+            for t in tags:
+                if t not in all_tags:
+                    all_tags.append(t)
+
         event = EvidenceIngestionEvent(
             event_type="leetcode_review",
             source_ref=page_url,
@@ -153,10 +165,11 @@ class EvidenceIngestionEngine:
             description=pattern_notes,
             date=date,
             duration_hours=duration_hours,
-            tags=["leetcode", "algorithms"],
-            metrics={"problem": problem_title, "problems_solved": 1},
+            tags=all_tags,
+            metrics=all_metrics,
         )
         return self.ingest_event(event)
+
 
     def ingest_learning_milestone(
         self,
@@ -198,5 +211,28 @@ class EvidenceIngestionEngine:
         )
         return self.ingest_event(event)
 
+    def ingest_financial_transaction(
+        self,
+        item_title: str,
+        amount_usd: float,
+        category: str = "Finances",
+        page_url: Optional[str] = None,
+        date: Optional[str] = None,
+        notes: str = "",
+    ) -> EvidenceItem:
+        """Helper for financial transactions, major tuition/capital outlays, and budget milestones."""
+        event = EvidenceIngestionEvent(
+            event_type="financial_transaction",
+            source_ref=page_url,
+            title=f"Finance: {item_title} (${amount_usd:.2f})",
+            description=f"{category} | Amount: ${amount_usd:.2f}\n{notes}".strip(),
+            date=date,
+            duration_hours=0.25,
+            tags=["finances", category.lower()],
+            metrics={"amount_usd": amount_usd, "category": category},
+        )
+        return self.ingest_event(event)
+
 
 evidence_ingestion_engine = EvidenceIngestionEngine()
+

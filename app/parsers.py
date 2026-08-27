@@ -13,6 +13,8 @@ from app.schemas import (
     BatchTaskActionAnalysis,
     CompoundPlan,
     DocumentAppendAnalysis,
+    FinanceActionAnalysis,
+    FinanceSplitRecord,
     LearningRequest,
     LeetcodeReviewRequest,
     MemoryGovernanceAnalysis,
@@ -45,6 +47,7 @@ STAGE1_SYSTEM_INSTRUCTION = (
     "- MOTION: Strategic trajectory inquiries, mentorship questions, accountability check-ins, or explicit @motion requests ('@motion what is my biggest opportunity?', 'motion: evaluate my trajectory', 'strategic review of my projects', 'what are my biggest strategic risks?').\n"
     "- SEARCH: Inquiries querying past notes, search questions, folder exploration (e.g. 'what's in my notes?', 'what is in miscellaneous?', 'show my notes folder'), document inspection (e.g. 'what's in that year one budget?', 'tell me what's in finances for umass fall', 'did I write about finances for umass?'), archive suggestions (e.g. 'archive year one budget', 'send to archive'), or requests for information from the user's second brain.\n"
     "- COMPOUND: A single message that clearly contains 2 or more distinct task-management actions that would each individually map to different modules (e.g. 'archive all Read & Annotate tasks, set X to high priority, and move these books to reading list', 'delete those tasks, set the other ones to low priority, and add these to reading list'). Use COMPOUND when the message is a multi-step cleanup or reorganisation instruction. Do NOT use for a single action even if complex.\n"
+    "- FINANCES: Logging expenditures or expenses (e.g. 'spent $18 at Target', 'paid $700 rent', 'bought $14 lunch at Blue Wall with Chase', 'gas $35'), logging income ('received $500 stipend', 'got paid $1200'), querying spending or budget ('how much did I spend this week?', 'what did I spend on groceries this month?', 'show my finances', 'spending breakdown'), tracking bills or subscriptions ('upcoming bills', 'how much is mint mobile?'), roommate expense splits ('split $90 grocery bill 3-ways with Rehan and Alex', 'rehan paid me $30 for dinner'), and wire transfers or remittances ('wired 200000 INR to Chase', 'sent $2000 remittance').\n"
     "Pass the raw user message into the raw_text field."
 )
 
@@ -356,6 +359,63 @@ def parse_compound_stage2(text: str, context: Optional[str] = None) -> CompoundP
 
 
 # ==========================================
+# --- Stage 2: Finances Semantic Parser ---
+# ==========================================
+
+STAGE2_FINANCES_INSTRUCTION = (
+    "You are an expert personal finance analyst and parser for a graduate student at UMass Amherst.\n"
+    "Extract structured financial parameters from the user's message:\n\n"
+    "1. ACTION TYPE:\n"
+    "   - LOG_EXPENSE: Spending money (e.g. 'spent $14 at Blue Wall', 'paid rent $700', 'Target $42 groceries')\n"
+    "   - LOG_INCOME: Receiving money (e.g. 'received $500 stipend', 'got $100 refund')\n"
+    "   - LOG_TRANSFER: Moving money between accounts or international remittance (e.g. 'transferred $1000 from ICICI to Chase', 'wired 200000 INR')\n"
+    "   - QUERY_SPENDING: Asking for spending totals/summary (e.g. 'how much did I spend this week?', 'what did I spend on groceries?')\n"
+    "   - QUERY_BUDGET: Inquiring about budget pacing or runway (e.g. 'how is my budget?', 'am I on track?')\n"
+    "   - QUERY_ACCOUNTS: Inquiring about account balances (e.g. 'show account balances', 'how much in Chase?')\n"
+    "   - QUERY_BILLS: Inquiring about upcoming bills or subscriptions (e.g. 'upcoming bills', 'what subscriptions are due?')\n"
+    "   - MANAGE_SPLIT: Splitting an expense with roommates/friends (e.g. 'split $90 grocery bill 3-ways with Rehan and Alex')\n"
+    "   - SETTLE_SPLIT: Recording reimbursement from a friend (e.g. 'Rehan paid me $30', 'settled with Alex')\n\n"
+    "2. CURRENCY & AMOUNT:\n"
+    "   - Detect currency: 'USD' ($) or 'INR' (₹, Rs, rupees, INR). Default is USD.\n"
+    "   - Parse numeric amount. If amount is in USD, compute amount_inr ~ amount * 87.0. If in INR, compute amount_usd ~ amount / 87.0.\n\n"
+    "3. CATEGORY CLASSIFICATION (select best matching canonical category):\n"
+    "   - '🥗 Groceries & Essentials': Stop & Shop, Trader Joe's, Target, Walmart, Whole Foods, ALDI, Big Y, Costco, supermarket, toiletries, soap\n"
+    "   - '☕ Food & Dining': Blue Wall, Berkshire Dining, Franklin, Worcester, Hampshire, Chipotle, Starbucks, McDonald's, restaurant, cafe, coffee, lunch, dinner, snack\n"
+    "   - '🏠 Housing & Rent': Rent, apartment, security deposit, sublet, landlord, lease, furniture\n"
+    "   - '🎓 Tuition & Uni Fees': Tuition, Bursar, SPIRE, university fee, course fee, SEVIS, visa fee, student health fee\n"
+    "   - '💻 Tech & Electronics': Apple, Best Buy, Amazon electronics, laptop, monitor, keyboard, headphones, cables, gadgets\n"
+    "   - '🚗 Transport & Transit': PVTA, Peter Pan, Amtrak, Lyft, Uber, bus, train, flights, gas, taxi\n"
+    "   - '📚 Books & Supplies': Textbook, notebook, stationery, supplies, university store\n"
+    "   - '💊 Health & Insurance': Health insurance, pharmacy, CVS, Walgreens, doctor, dental, UHS, medicine\n"
+    "   - '🔄 Subscriptions & Utilities': Mint Mobile, phone plan, iCloud, ChatGPT, Netflix, Spotify, electric, Eversource, Wi-Fi, internet\n"
+    "   - '✈️ Travel & Relocation': Flights, baggage fees, luggage, moving expenses, relocation\n"
+    "   - '💵 Income & Stipend': Stipend, salary, payroll, TA/RA payment, scholarship, cashback\n"
+    "   - '🔄 Transfer & Wire': International wire, remittance, bank transfer\n"
+    "   - '📦 Miscellaneous': Everything else\n\n"
+    "4. ACCOUNT:\n"
+    "   - Extract payment method / account if mentioned: 'Chase Checking', 'Discover it Credit Card', 'ICICI Forex Card', 'Cash USD', 'HDFC INR', etc.\n\n"
+    "5. SPLIT DETAILS:\n"
+    "   - If splitting: set is_split=True, list roommate names in split_with (e.g. ['Rehan', 'Alex']), calculate total_people, my_share, and their_share_each.\n"
+)
+
+
+def parse_finances_stage2(text: str, context: Optional[str] = None) -> FinanceActionAnalysis:
+    """Stage 2: Parse FINANCES module into structured parameters."""
+    fallback = FinanceActionAnalysis(
+        action="LOG_EXPENSE",
+        item_or_merchant=text[:50] if text else "Expense",
+        currency="USD",
+    )
+    return generate_structured(
+        prompt=text,
+        schema=FinanceActionAnalysis,
+        system_instruction=STAGE2_FINANCES_INSTRUCTION,
+        context=context,
+        fallback_default=fallback,
+    )
+
+
+# ==========================================
 # --- Two-Stage Pipeline Orchestration ---
 # ==========================================
 
@@ -420,6 +480,9 @@ def analyze_user_text_two_stage(
         parsed = p_fn(raw_text, context=context) if context else p_fn(raw_text)
     elif module == "COMPOUND":
         p_fn = get_fn("parse_compound_stage2", parse_compound_stage2)
+        parsed = p_fn(raw_text, context=context) if context else p_fn(raw_text)
+    elif module == "FINANCES":
+        p_fn = get_fn("parse_finances_stage2", parse_finances_stage2)
         parsed = p_fn(raw_text, context=context) if context else p_fn(raw_text)
     elif module in ("DIGEST", "MOTION"):
         parsed = raw_text

@@ -191,6 +191,21 @@ def fetch_past_week_workspace_activity(
         except Exception as exc:
             logger.error("Failed to query resources for weekly digest: %s", exc)
 
+    # 4. Fetch LeetCode Logs
+    leetcode_logs = []
+    try:
+        leetcode_logs = notion.get_recent_leetcode_logs(days=days)
+    except Exception as exc:
+        logger.error("Failed to query LeetCode logs for weekly digest: %s", exc)
+
+    # 5. Fetch Finance Activity
+    finance_summary = None
+    try:
+        from app.finance_service import query_spending_summary
+        finance_summary = query_spending_summary(period="this_week", notion_client=notion)
+    except Exception as fin_exc:
+        logger.debug("Failed to query finance activity for weekly digest: %s", fin_exc)
+
     return {
         "cutoff_days": days,
         "tasks_completed": tasks_completed,
@@ -199,10 +214,13 @@ def fetch_past_week_workspace_activity(
         "tasks_overdue": tasks_overdue,
         "subjects": subjects_active,
         "resources": resources_logged,
+        "leetcode_logs": leetcode_logs,
+        "finance_summary": finance_summary,
         "total_completed": len(tasks_completed),
         "total_in_progress": len(tasks_in_progress),
         "total_pending": len(tasks_pending),
         "total_overdue": len(tasks_overdue),
+        "total_leetcode": len(leetcode_logs),
     }
 
 
@@ -217,6 +235,10 @@ def synthesize_velocity_digest(
     overdue_list = [t["title"] for t in activity_data.get("tasks_overdue", [])]
     subjects_list = [s["title"] for s in activity_data.get("subjects", [])]
     resources_list = [f"{r['title']} ({r['type']})" for r in activity_data.get("resources", [])]
+    leetcode_list = [
+        f"{l['title']} ({l.get('difficulty', 'Medium')}) [{l.get('track', 'Practice')}]: {l.get('verdict', 'Solved')}"
+        for l in activity_data.get("leetcode_logs", [])
+    ]
 
     prompt = (
         f"PAST {activity_data.get('cutoff_days', 7)} DAYS ACTIVITY SUMMARY:\n\n"
@@ -224,23 +246,30 @@ def synthesize_velocity_digest(
         f"Tasks In Progress ({len(in_progress_list)}):\n" + "\n".join(f"- {p}" for p in in_progress_list[:15]) + "\n\n"
         f"Tasks Overdue / Stalled ({len(overdue_list)}):\n" + "\n".join(f"- {o}" for o in overdue_list[:10]) + "\n\n"
         f"Active Study Subjects ({len(subjects_list)}):\n" + "\n".join(f"- {s}" for s in subjects_list[:10]) + "\n\n"
+        f"LeetCode Problems Solved ({len(leetcode_list)}):\n" + ("\n".join(f"- {lc}" for lc in leetcode_list[:20]) if leetcode_list else "- None logged this week.") + "\n\n"
         f"Resources & Papers Logged ({len(resources_list)}):\n" + "\n".join(f"- {r}" for r in resources_list[:15]) + "\n\n"
         "Please provide your structured Weekly Velocity Report."
     )
 
-    total_comp = len(completed_list)
+    total_comp = len(completed_list) + len(leetcode_list)
     total_pend = len(in_progress_list) + len(overdue_list)
     score = min(100, max(40, int((total_comp / max(1, total_comp + total_pend)) * 100)))
+    
+    lc_summary_text = None
+    if leetcode_list:
+        lc_summary_text = f"Solved {len(leetcode_list)} LeetCode problem(s) across NeetCode 250, Dailies, and Contests."
+
     fallback_report = WeeklyVelocityReport(
         velocity_score=score,
         verdict="Steady Execution" if score >= 70 else "Rebalancing Needed",
-        headline=f"Completed {total_comp} tasks and maintained active study subjects.",
-        tasks_completed_count=total_comp,
+        headline=f"Completed {len(completed_list)} tasks and solved {len(leetcode_list)} LeetCode problems.",
+        tasks_completed_count=len(completed_list),
         tasks_pending_count=total_pend,
         completed_highlights=completed_list[:5],
         learning_progress=subjects_list[:4],
+        leetcode_summary=lc_summary_text,
         bottlenecks=overdue_list[:3],
-        next_week_priorities=["Advance core research subjects", "Clear pending high-priority tasks"],
+        next_week_priorities=["Advance core research subjects", "Advance NeetCode 250 roadmap", "Clear pending high-priority tasks"],
     )
 
     client = get_gemini_client()
@@ -254,10 +283,10 @@ def synthesize_velocity_digest(
         client=client,
     )
 
-
-
     report.tasks_completed_count = len(completed_list)
     report.tasks_pending_count = len(in_progress_list) + len(overdue_list)
+    if not report.leetcode_summary and lc_summary_text:
+        report.leetcode_summary = lc_summary_text
 
     # Format clean WhatsApp / Telegram Markdown
     score_emoji = "⚡" if report.velocity_score >= 80 else "📈"
@@ -279,6 +308,23 @@ def synthesize_velocity_digest(
             lines.append(f"• {clean_math_and_markdown(l, for_whatsapp=True)}")
         lines.append("")
 
+    if report.leetcode_summary:
+        lines.append("💻 *LeetCode & Algorithms:*")
+        lines.append(f"• {clean_math_and_markdown(report.leetcode_summary, for_whatsapp=True)}\n")
+
+    fin_sum = activity_data.get("finance_summary")
+    if fin_sum and fin_sum.get("total_spent_usd", 0) > 0:
+        lines.append("💰 *Financial Intelligence:*")
+        spent_usd = fin_sum.get("total_spent_usd", 0)
+        spent_inr = fin_sum.get("total_spent_inr", 0)
+        lines.append(f"• Weekly Spent: ${spent_usd:,.2f} USD (₹{spent_inr:,.2f} INR)")
+        cats = fin_sum.get("category_totals", {})
+        if cats:
+            top_cats = sorted(cats.items(), key=lambda x: x[1], reverse=True)[:3]
+            cat_str = ", ".join(f"{c}: ${a:.0f}" for c, a in top_cats)
+            lines.append(f"• Top Outlays: {cat_str}")
+        lines.append("")
+
     if report.bottlenecks:
         lines.append("⚠️ *Carried Over / Bottlenecks:*")
         for b in report.bottlenecks[:3]:
@@ -297,6 +343,7 @@ def synthesize_velocity_digest(
 def create_notion_weekly_review_page(
     report: WeeklyVelocityReport,
     notion_client: Optional[NotionAssistantClient] = None,
+    leetcode_logs: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[str, str]:
     """Create or update a structured Weekly Review page in Notion. Returns (page_id, page_url)."""
     notion = notion_client or NotionAssistantClient()
@@ -379,6 +426,61 @@ def create_notion_weekly_review_page(
                 "bulleted_list_item": {"rich_text": [{"type": "text", "text": {"content": clean_math_and_markdown(l)}}]},
             })
 
+    if report.leetcode_summary or leetcode_logs:
+        blocks.append({
+            "object": "block",
+            "type": "heading_2",
+            "heading_2": {"rich_text": [{"type": "text", "text": {"content": "💻 Algorithmic Practice & NeetCode Review"}}]},
+        })
+        if report.leetcode_summary:
+            blocks.append({
+                "object": "block",
+                "type": "paragraph",
+                "paragraph": {"rich_text": [{"type": "text", "text": {"content": clean_math_and_markdown(report.leetcode_summary)}}]},
+            })
+        if leetcode_logs:
+            for lc in leetcode_logs[:15]:
+                lc_title = lc.get("title", "Problem")
+                lc_diff = lc.get("difficulty", "Medium")
+                lc_track = lc.get("track", "Practice")
+                lc_verdict = lc.get("verdict", "Solved")
+                lc_url = lc.get("url")
+
+                rt_elements = [
+                    {"type": "text", "text": {"content": f"[{lc_track}] ", "annotations": {"bold": True, "color": "blue"}}},
+                ]
+                if lc_url:
+                    rt_elements.append({"type": "text", "text": {"content": lc_title, "link": {"url": lc_url}}, "annotations": {"bold": True}})
+                else:
+                    rt_elements.append({"type": "text", "text": {"content": lc_title}, "annotations": {"bold": True}})
+                rt_elements.append({"type": "text", "text": {"content": f" • {lc_diff} • {lc_verdict}"}})
+
+                blocks.append({
+                    "object": "block",
+                    "type": "bulleted_list_item",
+                    "bulleted_list_item": {"rich_text": rt_elements},
+                })
+
+    fin_data = getattr(report, "finance_summary", None) or {}
+    if fin_data and fin_data.get("total_spent_usd", 0) > 0:
+        blocks.append({
+            "object": "block",
+            "type": "heading_2",
+            "heading_2": {"rich_text": [{"type": "text", "text": {"content": "💰 Financial Pacing & Outlays"}}]},
+        })
+        blocks.append({
+            "object": "block",
+            "type": "paragraph",
+            "paragraph": {
+                "rich_text": [
+                    {
+                        "type": "text",
+                        "text": {"content": f"Total Spent This Week: ${fin_data.get('total_spent_usd', 0):,.2f} USD (₹{fin_data.get('total_spent_inr', 0):,.2f} INR)"},
+                    }
+                ]
+            },
+        })
+
     if report.bottlenecks:
         blocks.append({
             "object": "block",
@@ -455,12 +557,12 @@ def execute_weekly_digest_pipeline(
     whatsapp_client: Optional[WhatsAppAssistantClient] = None,
     telegram_client: Optional[TelegramAssistantClient] = None,
 ) -> Dict[str, Any]:
-    """Execute complete Sunday velocity digest pipeline, log to Notion, and send messages."""
+    """Execute complete Sunday velocity digest pipeline, log to Notion, clean up finished tasks, and send messages."""
     notion = notion_client or NotionAssistantClient()
     whatsapp = whatsapp_client or WhatsAppAssistantClient()
     telegram = telegram_client or TelegramAssistantClient()
 
-    # 1. Fetch activity
+    # 1. Fetch activity (including LeetCode logs)
     activity = fetch_past_week_workspace_activity(notion_client=notion, days=days)
 
     # 2. Synthesize with Gemini
@@ -469,17 +571,29 @@ def execute_weekly_digest_pipeline(
     # 3. Create Notion Weekly Review page
     page_id, page_url = "", ""
     try:
-        page_id, page_url = create_notion_weekly_review_page(report, notion_client=notion)
+        page_id, page_url = create_notion_weekly_review_page(
+            report,
+            notion_client=notion,
+            leetcode_logs=activity.get("leetcode_logs"),
+        )
         report.notion_page_url = page_url
     except Exception as page_err:
         logger.error("Failed to create Notion Weekly Review page (%s)", page_err)
+
+    # 4. Clean up / archive finished LeetCode tasks from Tasks Tracker
+    archived_tasks_count = 0
+    try:
+        archived_tasks_count = notion.archive_completed_leetcode_tasks(days=days)
+        logger.info("Weekly digest archived %d finished LeetCode tasks from Tasks Tracker", archived_tasks_count)
+    except Exception as arch_err:
+        logger.warning("Could not archive finished LeetCode tasks: %s", arch_err)
 
     # Append Notion link to message if available
     delivery_text = report.full_digest_markdown
     if page_url:
         delivery_text += f"\n\n🔗 *Notion Weekly Review:* {page_url}"
 
-    # 4. Deliver multichannel notifications
+    # 5. Deliver multichannel notifications
     send_notification(
         delivery_text,
         to_phone=to_phone,
@@ -489,13 +603,14 @@ def execute_weekly_digest_pipeline(
         telegram_client=telegram,
     )
 
-
     return {
         "status": "ok",
         "velocity_score": report.velocity_score,
         "verdict": report.verdict,
         "headline": report.headline,
         "notion_page_url": page_url,
+        "archived_leetcode_tasks": archived_tasks_count,
         "digest_text": delivery_text,
         "report": report,
     }
+

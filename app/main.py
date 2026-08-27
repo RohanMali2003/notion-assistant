@@ -316,3 +316,39 @@ async def telegram_webhook(
         logger.error("Telegram webhook request failed: chat_id=%s, error=%s", chat_id, exc)
         return {"status": "error", "message": str(exc)}
 
+
+@app.post("/webhook/github")
+async def github_webhook(
+    background_tasks: BackgroundTasks,
+    request: Request,
+    x_github_event: Optional[str] = Header(None, alias="X-GitHub-Event"),
+):
+    """GitHub Webhook Ingress: Automatically triggers LeetCode review pipeline on LeetHub commits."""
+    if x_github_event == "ping":
+        return {"status": "pong"}
+
+    payload: Dict[str, Any] = {}
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+
+    # Verify if push event contains commits
+    commits = payload.get("commits", [])
+    if not commits and x_github_event != "push":
+        return {"status": "ignored", "reason": "non_push_event"}
+
+    # Resolve default notification targets from settings / environment
+    to_phone = os.getenv("WHATSAPP_PHONE_ID") or getattr(settings, "WHATSAPP_PHONE_NUMBER_ID", None) or os.getenv("WHATSAPP_PHONE_NUMBER_ID")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID") or getattr(settings, "TELEGRAM_CHAT_ID", None)
+
+    background_tasks.add_task(
+        execute_leetcode_background_pipeline,
+        leetcode_req=None,
+        to_phone=to_phone,
+        chat_id=chat_id,
+    )
+    logger.info("Enqueued background LeetCode review from GitHub webhook push event.")
+    return {"status": "ok", "message": "LeetCode review enqueued"}
+
+

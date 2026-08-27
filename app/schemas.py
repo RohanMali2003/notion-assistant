@@ -19,6 +19,8 @@ class ModuleEnum(str, Enum):
     DIGEST = "DIGEST"
     MOTION = "MOTION"
     ROLLBACK = "ROLLBACK"
+    COMPOUND = "COMPOUND"
+    FINANCES = "FINANCES"
 
 
 class ModuleClassification(BaseModel):
@@ -37,9 +39,10 @@ class ModuleClassification(BaseModel):
         "MOTION",
         "ROLLBACK",
         "COMPOUND",
+        "FINANCES",
     ] = Field(
         ...,
-        description="The target module: TASKS, TASK_ACTION, BATCH_TASK_ACTION, DOCUMENT_APPEND, MEMORY_CONTROL, MIND, LEARNING, LEETCODE, SEARCH, DIGEST, MOTION, ROLLBACK, or COMPOUND."
+        description="The target module: TASKS, TASK_ACTION, BATCH_TASK_ACTION, DOCUMENT_APPEND, MEMORY_CONTROL, MIND, LEARNING, LEETCODE, SEARCH, DIGEST, MOTION, ROLLBACK, COMPOUND, or FINANCES."
     )
     raw_text: str = Field(
         default="",
@@ -586,5 +589,131 @@ class CompoundPlan(BaseModel):
     steps: List[CompoundAction] = Field(
         default_factory=list,
         description="Ordered list of atomic actions to execute sequentially."
+    )
+
+
+# --- Ocean v3.3: Finances Operating System Schemas ---
+
+class ExpenseCategoryEnum(str, Enum):
+    """Canonical expense categories matching Notion Transactions Tracker DB."""
+    HOUSING = "🏠 Housing & Rent"
+    GROCERIES = "🥗 Groceries & Essentials"
+    FOOD_DINING = "☕ Food & Dining"
+    TUITION_FEES = "🎓 Tuition & Uni Fees"
+    TECH = "💻 Tech & Electronics"
+    TRANSPORT = "🚗 Transport & Transit"
+    BOOKS_SUPPLIES = "📚 Books & Supplies"
+    HEALTH = "💊 Health & Insurance"
+    SUBSCRIPTIONS = "🔄 Subscriptions & Utilities"
+    TRAVEL_RELOCATION = "✈️ Travel & Relocation"
+    INCOME = "💵 Income & Stipend"
+    TRANSFER_WIRE = "🔄 Transfer & Wire"
+    MISCELLANEOUS = "📦 Miscellaneous"
+
+
+class CurrencyEnum(str, Enum):
+    """Supported transaction currencies."""
+    USD = "USD"
+    INR = "INR"
+
+
+class FinanceActionType(str, Enum):
+    """Supported finance actions."""
+    LOG_EXPENSE = "LOG_EXPENSE"
+    LOG_INCOME = "LOG_INCOME"
+    LOG_TRANSFER = "LOG_TRANSFER"
+    QUERY_SPENDING = "QUERY_SPENDING"
+    QUERY_BUDGET = "QUERY_BUDGET"
+    QUERY_ACCOUNTS = "QUERY_ACCOUNTS"
+    QUERY_BILLS = "QUERY_BILLS"
+    MANAGE_SPLIT = "MANAGE_SPLIT"
+    SETTLE_SPLIT = "SETTLE_SPLIT"
+
+
+class FinanceSplitRecord(BaseModel):
+    """Details of a bill split with roommates or peers."""
+    is_split: bool = Field(default=False, description="True if bill is split with others.")
+    split_with: List[str] = Field(default_factory=list, description="Names of roommates/peers (e.g. ['Rehan', 'Alex']).")
+    total_people: int = Field(default=1, description="Total number of people splitting (including user).")
+    my_share: Optional[float] = Field(default=None, description="User's portion of the amount in transaction currency.")
+    their_share_each: Optional[float] = Field(default=None, description="Each roommate's portion of the amount in transaction currency.")
+    notes: Optional[str] = Field(default=None, description="Additional split context or settlement notes.")
+
+
+class FinanceActionAnalysis(BaseModel):
+    """Structured output schema for FINANCES module."""
+    action: Literal[
+        "LOG_EXPENSE",
+        "LOG_INCOME",
+        "LOG_TRANSFER",
+        "QUERY_SPENDING",
+        "QUERY_BUDGET",
+        "QUERY_ACCOUNTS",
+        "QUERY_BILLS",
+        "MANAGE_SPLIT",
+        "SETTLE_SPLIT",
+    ] = Field(
+        default="LOG_EXPENSE",
+        description="The finance action to perform."
+    )
+    item_or_merchant: str = Field(
+        default="",
+        description="Merchant name or expenditure item (e.g. 'Stop & Shop', 'Blue Wall', 'Target', 'Mint Mobile', 'Fall Tuition')."
+    )
+    amount: Optional[float] = Field(
+        default=None,
+        description="Numeric transaction amount parsed from user message."
+    )
+    currency: Literal["USD", "INR"] = Field(
+        default="USD",
+        description="Currency of the transaction: 'USD' ($) or 'INR' (₹)."
+    )
+    amount_usd: Optional[float] = Field(
+        default=None,
+        description="Explicit or computed USD amount."
+    )
+    amount_inr: Optional[float] = Field(
+        default=None,
+        description="Explicit or computed INR amount."
+    )
+    category: Optional[str] = Field(
+        default=None,
+        description="Inferred or specified category (e.g. '🥗 Groceries & Essentials', '☕ Food & Dining', '🏠 Housing & Rent', etc.)."
+    )
+    account: Optional[str] = Field(
+        default=None,
+        description="Payment account or card used (e.g. 'Chase Checking', 'Discover it Credit Card', 'ICICI Forex Card', 'Cash USD', 'HDFC INR')."
+    )
+    date_iso: Optional[str] = Field(
+        default=None,
+        description="Transaction date in YYYY-MM-DD format (defaults to current date if not specified)."
+    )
+    split_details: Optional[FinanceSplitRecord] = Field(
+        default=None,
+        description="Roommate/peer bill split information if applicable."
+    )
+    query_period: Optional[Literal["today", "this_week", "this_month", "all_time", "custom"]] = Field(
+        default="this_month",
+        description="Timeframe for spending/budget queries."
+    )
+    query_category: Optional[str] = Field(
+        default=None,
+        description="Category filter for spending queries."
+    )
+    source_account: Optional[str] = Field(
+        default=None,
+        description="Source account for transfers or wires (e.g. 'ICICI Bank India')."
+    )
+    destination_account: Optional[str] = Field(
+        default=None,
+        description="Destination account for transfers or wires (e.g. 'Chase US Checking')."
+    )
+    fx_rate: Optional[float] = Field(
+        default=None,
+        description="Exchange rate (INR per USD) for remittance or currency calculation."
+    )
+    notes: Optional[str] = Field(
+        default=None,
+        description="Additional transaction notes, memo, or receipt breakdown."
     )
 

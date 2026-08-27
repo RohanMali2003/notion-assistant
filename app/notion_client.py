@@ -141,6 +141,11 @@ class NotionAssistantClient:
             "NOTION_LEETCODE_LOG_DB_ID",
             "NOTION_LEETCODE_DB_ID",
         )
+        self.finances_hub_id = _resolve_config_val(None, "NOTION_FINANCES_HUB_ID", "NOTION_FINANCES_HUB_ID")
+        self.transactions_db_id = _resolve_config_val(None, "NOTION_TRANSACTIONS_DB_ID", "NOTION_TRANSACTIONS_DB_ID")
+        self.accounts_db_id = _resolve_config_val(None, "NOTION_ACCOUNTS_DB_ID", "NOTION_ACCOUNTS_DB_ID")
+        self.subscriptions_db_id = _resolve_config_val(None, "NOTION_SUBSCRIPTIONS_DB_ID", "NOTION_SUBSCRIPTIONS_DB_ID")
+        self.remittances_db_id = _resolve_config_val(None, "NOTION_REMITTANCES_DB_ID", "NOTION_REMITTANCES_DB_ID")
 
         self._db_props_cache: Dict[str, Dict[str, str]] = {}
 
@@ -1265,6 +1270,7 @@ class NotionAssistantClient:
         code: Optional[str] = None,
         problem_url: Optional[str] = None,
         patterns: Optional[List[str]] = None,
+        track: Optional[str] = None,
         database_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Creates a row in NOTION_LEETCODE_LOG_DB_ID for a LeetCode problem review."""
@@ -1368,6 +1374,17 @@ class NotionAssistantClient:
                         properties[pat_key] = {"select": {"name": patterns[0]}}
                     break
 
+        # Track / Category
+        if track:
+            for track_key in ["Track", "Category", "Type", "Source"]:
+                if track_key in schema:
+                    prop_type = schema[track_key]
+                    if prop_type == "select":
+                        properties[track_key] = {"select": {"name": track}}
+                    elif prop_type == "rich_text":
+                        properties[track_key] = {"rich_text": [{"text": {"content": track}}]}
+                    break
+
         # Build child blocks
         children_blocks = self._build_leetcode_blocks(
             verdict=verdict,
@@ -1385,5 +1402,463 @@ class NotionAssistantClient:
             properties=properties,
             children=children_blocks,
         )
+
+    def find_and_complete_leetcode_tasks(
+        self,
+        problem_title: str,
+        problem_number: Optional[int] = None,
+        slug: Optional[str] = None,
+        note_url: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        """Find active tasks in Tasks Tracker matching the problem and mark them as Done.
+
+        Matches by problem title, problem number, slug keywords, or generic 'Leetcode' / 'Leetcode Daily'.
+        """
+        if self.client is None or not self.tasks_db_id:
+            return []
+
+        try:
+            res = self._query_database(database_id=self.tasks_db_id, page_size=100)
+        except Exception as exc:
+            logger.warning("Could not query Tasks Tracker for LeetCode tasks: %s", exc)
+            return []
+
+        clean_title = re.sub(r"^\d+[\.\-\s_]+", "", problem_title.lower()).strip()
+        norm_slug = (slug or "").replace("-", " ").lower().strip()
+        num_str = str(problem_number) if problem_number else ""
+
+        completed_tasks: List[Dict[str, Any]] = []
+
+        for page in res.get("results", []):
+            task_dict = self._parse_page_to_dict(page)
+            t_status = task_dict.get("status", "")
+            if t_status == "Done":
+                continue
+
+            t_title = (task_dict.get("title") or "").lower().strip()
+            t_tags = [t.lower() for t in task_dict.get("tags", [])]
+            is_lc_tagged = "leetcode" in t_tags or "learning" in t_tags
+
+            # Match criteria:
+            matched = False
+            # 1. Exact or partial title match
+            if clean_title and (clean_title in t_title or t_title in clean_title):
+                matched = True
+            # 2. Slug keyword match
+            elif norm_slug and norm_slug in t_title:
+                matched = True
+            # 3. Problem number match (e.g. "lc 1", "#1", "problem 1", "0001")
+            elif num_str and is_lc_tagged and re.search(r"\b(?:lc|#|problem|no\.?)?\s*0*" + num_str + r"\b", t_title):
+                matched = True
+            # 4. Generic daily task match if this is a leetcode task
+            elif is_lc_tagged and any(gen in t_title for gen in ("leetcode daily", "daily problem", "daily leetcode", "leetcode practice", "solve daily")):
+                matched = True
+
+            if matched:
+                page_id = page.get("id")
+                schema = self._get_db_properties_schema(self.tasks_db_id)
+                update_props: Dict[str, Any] = {
+                    "Status": {"status": {"name": "Done"}}
+                }
+                if note_url and "Description" in schema and schema["Description"] == "rich_text":
+                    curr_desc = task_dict.get("description") or ""
+                    new_desc = f"{curr_desc}\n🔗 LeetCode Review: {note_url}".strip()
+                    update_props["Description"] = {"rich_text": [{"text": {"content": new_desc[:2000]}}]}
+
+                try:
+                    updated_page = self._request_with_retry(
+                        self.client.pages.update,
+                        page_id=page_id,
+                        properties=update_props,
+                    )
+                    task_dict["status"] = "Done"
+                    task_dict["id"] = page_id
+                    completed_tasks.append(task_dict)
+                    logger.info("Auto-completed matching task '%s' (id=%s) -> Done", task_dict.get("title"), page_id)
+                except Exception as update_err:
+                    logger.warning("Could not auto-complete task %s: %s", page_id, update_err)
+
+        return completed_tasks
+
+    def ensure_neetcode_250_subject_page(self) -> Optional[Dict[str, Any]]:
+        """Find or create the canonical 'NeetCode 250 Roadmap' in NOTION_SUBJECTS_DB_ID."""
+        if self.client is None or not self.subjects_db_id:
+            return None
+
+        try:
+            res = self._query_database(database_id=self.subjects_db_id, page_size=50)
+            for page in res.get("results", []):
+                title = extract_page_title(page)
+                if "neetcode" in title.lower() or "data structures & algorithms" in title.lower():
+                    return page
+        except Exception as exc:
+            logger.debug("Could not query Subjects for NeetCode 250: %s", exc)
+
+        # Create canonical NeetCode 250 roadmap subject
+        from app.neetcode_data import NEETCODE_CATEGORIES
+        try:
+            return self.create_subject_page(
+                title="NeetCode 250 Roadmap",
+                curriculum_topics=NEETCODE_CATEGORIES,
+                starter_tasks=[
+                    "Arrays & Hashing: Solve Two Sum & Group Anagrams",
+                    "Two Pointers: Solve Valid Palindrome & 3Sum",
+                    "Sliding Window: Solve Best Time to Buy and Sell Stock",
+                ],
+                overview="Master canonical algorithm patterns across all 18 core categories of NeetCode 250.",
+            )
+        except Exception as create_exc:
+            logger.warning("Could not create NeetCode 250 Subject page: %s", create_exc)
+            return None
+
+    def link_task_to_subject(self, task_id: str, subject_page_id: str) -> bool:
+        """Establish two-way relation between a task and a Subject page in Notion."""
+        if not self.client or not task_id or not subject_page_id:
+            return False
+
+        success = True
+        # 1. Update task relation
+        if self.tasks_db_id:
+            schema = self._get_db_properties_schema(self.tasks_db_id)
+            for rel_key in ["Subject", "Subjects", "Course", "Topic"]:
+                if rel_key in schema and schema[rel_key] == "relation":
+                    try:
+                        self._request_with_retry(
+                            self.client.pages.update,
+                            page_id=task_id,
+                            properties={rel_key: {"relation": [{"id": subject_page_id}]}},
+                        )
+                        break
+                    except Exception as err:
+                        logger.debug("Could not update Task subject relation: %s", err)
+                        success = False
+
+        # 2. Update subject relation
+        if self.subjects_db_id:
+            subj_schema = self._get_db_properties_schema(self.subjects_db_id)
+            if "Tasks" in subj_schema:
+                try:
+                    self._request_with_retry(
+                        self.client.pages.update,
+                        page_id=subject_page_id,
+                        properties={"Tasks": {"relation": [{"id": task_id}]}},
+                    )
+                except Exception as err:
+                    logger.debug("Could not update Subject tasks relation: %s", err)
+
+        return success
+
+    def get_recent_leetcode_logs(self, days: int = 7) -> List[Dict[str, Any]]:
+        """Query Leetcode Problem Log for entries solved within the past N days."""
+        if self.client is None or not self.leetcode_log_db_id:
+            return []
+
+        try:
+            cutoff_dt = datetime.now(timezone.utc) - timedelta(days=days)
+            cutoff_date_str = cutoff_dt.strftime("%Y-%m-%d")
+
+            res = self._query_database(database_id=self.leetcode_log_db_id, page_size=100)
+            recent_logs: List[Dict[str, Any]] = []
+
+            for page in res.get("results", []):
+                props = page.get("properties", {})
+                title = extract_page_title(page)
+                url = extract_page_url(page)
+                created_time = page.get("created_time", "")
+
+                diff = ""
+                for dk in ["Difficulty", "difficulty"]:
+                    if dk in props and props[dk].get("select"):
+                        diff = props[dk]["select"].get("name", "")
+                        break
+
+                verdict = "Solved"
+                for vk in ["Verdict", "Status", "Result"]:
+                    if vk in props and props[vk].get("select"):
+                        verdict = props[vk]["select"].get("name", "Solved")
+                        break
+                    elif vk in props and props[vk].get("status"):
+                        verdict = props[vk]["status"].get("name", "Solved")
+                        break
+
+                date_solved = ""
+                for dk in ["Date solved", "Date", "Review Date"]:
+                    if dk in props and props[dk].get("date") and props[dk]["date"].get("start"):
+                        date_solved = props[dk]["date"]["start"]
+                        break
+
+                if not date_solved and created_time:
+                    date_solved = created_time.split("T")[0]
+
+                if date_solved and date_solved < cutoff_date_str:
+                    continue
+
+                patterns = []
+                for pk in ["Patterns", "Pattern", "Tags", "Tag"]:
+                    if pk in props and props[pk].get("multi_select"):
+                        patterns = [p.get("name", "") for p in props[pk]["multi_select"]]
+                        break
+
+                track = "Practice"
+                for tk in ["Track", "Category", "Type", "Source"]:
+                    if tk in props and props[tk].get("select"):
+                        track = props[tk]["select"].get("name", "Practice")
+                        break
+
+                recent_logs.append({
+                    "id": page.get("id"),
+                    "title": title,
+                    "url": url,
+                    "difficulty": diff or "Medium",
+                    "verdict": verdict,
+                    "date_solved": date_solved,
+                    "patterns": patterns,
+                    "track": track,
+                })
+
+            return recent_logs
+        except Exception as exc:
+            logger.warning("Failed to query recent LeetCode logs: %s", exc)
+            return []
+
+    def archive_completed_leetcode_tasks(self, days: int = 7) -> int:
+        """Find and archive completed LeetCode tasks from Tasks Tracker to keep workspace clean."""
+        if self.client is None or not self.tasks_db_id:
+            return 0
+
+        try:
+            res = self._query_database(database_id=self.tasks_db_id, page_size=100)
+            archived_count = 0
+
+            for page in res.get("results", []):
+                props = page.get("properties", {})
+                title = extract_page_title(page)
+                t_status = ""
+                if "Status" in props and props["Status"].get("status"):
+                    t_status = props["Status"]["status"].get("name", "")
+
+                if t_status != "Done":
+                    continue
+
+                tags = []
+                if "Tags" in props and props["Tags"].get("multi_select"):
+                    tags = [t.get("name", "").lower() for t in props["Tags"]["multi_select"]]
+
+                is_lc = "leetcode" in tags or "leetcode" in title.lower() or "neetcode" in title.lower()
+                if is_lc:
+                    page_id = page.get("id")
+                    try:
+                        self._request_with_retry(
+                            self.client.pages.update,
+                            page_id=page_id,
+                            archived=True,
+                        )
+                        archived_count += 1
+                        logger.info("Archived finished LeetCode task '%s' (id=%s)", title, page_id)
+                    except Exception as arch_err:
+                        logger.warning("Could not archive task %s: %s", page_id, arch_err)
+
+            return archived_count
+        except Exception as exc:
+            logger.warning("Failed to archive completed LeetCode tasks: %s", exc)
+            return 0
+
+    # ==========================================
+    # --- Finances Operating System Methods ---
+    # ==========================================
+
+    def create_transaction(
+        self,
+        item_or_merchant: str,
+        amount_usd: Optional[float] = None,
+        amount_inr: Optional[float] = None,
+        category: Optional[str] = None,
+        date_iso: Optional[str] = None,
+        account: Optional[str] = None,
+        transaction_type: str = "Expense",
+        split_notes: Optional[str] = None,
+        payment_status: str = "Paid",
+        receipt_url: Optional[str] = None,
+        notes: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Creates a transaction record in the Notion Transactions Tracker database."""
+        target_db = self.transactions_db_id
+        if not target_db:
+            logger.warning("Transactions DB ID not configured, logging to Tasks Tracker with Finances tag.")
+            return self.create_task(
+                title=f"{item_or_merchant} (${amount_usd:.2f})" if amount_usd else item_or_merchant,
+                priority="Medium",
+                tag="Finances",
+                due_date=date_iso,
+                description=f"Amount: ${amount_usd or 0:.2f} (₹{amount_inr or 0:.2f}) | Category: {category or 'General'} | Account: {account or 'Default'}\n{notes or ''}".strip(),
+            )
+
+        if self.client is None:
+            return {"id": "mock_tx_id", "url": "https://www.notion.so/mock_tx"}
+
+        schema = self._get_db_properties_schema(target_db)
+
+        # 1. Resolve title property
+        title_key = "Item / Merchant"
+        for k, v in schema.items():
+            if v == "title":
+                title_key = k
+                break
+
+        properties: Dict[str, Any] = {
+            title_key: format_title_property(item_or_merchant or "Expense"),
+        }
+
+        # 2. Number properties: Amount USD, Amount INR
+        if amount_usd is not None:
+            usd_key = "Amount USD" if "Amount USD" in schema else ("Amount" if "Amount" in schema else None)
+            if usd_key:
+                properties[usd_key] = {"number": round(float(amount_usd), 2)}
+
+        if amount_inr is not None:
+            inr_key = "Amount INR" if "Amount INR" in schema else None
+            if inr_key:
+                properties[inr_key] = {"number": round(float(amount_inr), 2)}
+
+        # 3. Category (select or multi_select)
+        if category:
+            cat_key = "Category" if "Category" in schema else None
+            if cat_key:
+                if schema.get(cat_key) == "select":
+                    properties[cat_key] = format_select_property(category)
+                elif schema.get(cat_key) == "multi_select":
+                    properties[cat_key] = format_multi_select_property([category])
+
+        # 4. Date
+        if date_iso:
+            date_key = "Date" if "Date" in schema else None
+            if date_key:
+                properties[date_key] = format_date_property(date_iso)
+
+        # 5. Account (select or rich_text)
+        if account:
+            acc_key = "Account" if "Account" in schema else None
+            if acc_key:
+                if schema.get(acc_key) == "select":
+                    properties[acc_key] = format_select_property(account)
+                elif schema.get(acc_key) == "rich_text":
+                    properties[acc_key] = format_rich_text_property(account)
+
+        # 6. Transaction Type (select)
+        type_key = "Transaction Type" if "Transaction Type" in schema else ("Type" if "Type" in schema else None)
+        if type_key and schema.get(type_key) == "select":
+            properties[type_key] = format_select_property(transaction_type)
+
+        # 7. Split Notes (rich_text)
+        if split_notes:
+            split_key = "Split Notes" if "Split Notes" in schema else ("Split Details" if "Split Details" in schema else None)
+            if split_key:
+                properties[split_key] = format_rich_text_property(split_notes)
+
+        # 8. Payment Status (select)
+        status_key = "Payment Status" if "Payment Status" in schema else None
+        if status_key and schema.get(status_key) == "select":
+            properties[status_key] = format_select_property(payment_status)
+
+        # 9. Receipt file / URL
+        if receipt_url:
+            rec_key = "Receipt" if "Receipt" in schema else None
+            if rec_key:
+                if schema.get(rec_key) == "url":
+                    properties[rec_key] = format_url_property(receipt_url)
+                elif schema.get(rec_key) == "files":
+                    properties[rec_key] = {
+                        "files": [
+                            {
+                                "name": "Receipt",
+                                "type": "external",
+                                "external": {"url": receipt_url},
+                            }
+                        ]
+                    }
+
+        children_blocks = []
+        if notes:
+            children_blocks.append({
+                "object": "block",
+                "type": "paragraph",
+                "paragraph": {"rich_text": [{"type": "text", "text": {"content": notes}}]},
+            })
+
+        try:
+            page = self._request_with_retry(
+                self.client.pages.create,
+                parent={"database_id": target_db},
+                properties=properties,
+                children=children_blocks if children_blocks else None,
+            )
+            return page
+        except Exception as exc:
+            logger.error("Failed to create transaction page in Notion (%s)", exc)
+            raise exc
+
+    def query_transactions(
+        self,
+        filter_obj: Optional[Dict[str, Any]] = None,
+        sorts: Optional[List[Dict[str, Any]]] = None,
+        page_size: int = 50,
+    ) -> List[Dict[str, Any]]:
+        """Queries transactions from Transactions Tracker database."""
+        target_db = self.transactions_db_id
+        if not target_db:
+            return []
+        res = self._query_database(
+            database_id=target_db,
+            filter_obj=filter_obj,
+            sorts=sorts,
+            page_size=page_size,
+        )
+        return res.get("results", [])
+
+    def query_accounts(
+        self,
+        filter_obj: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Queries accounts from Accounts & Balances database."""
+        target_db = self.accounts_db_id
+        if not target_db:
+            return []
+        res = self._query_database(
+            database_id=target_db,
+            filter_obj=filter_obj,
+            page_size=50,
+        )
+        return res.get("results", [])
+
+    def query_subscriptions(
+        self,
+        filter_obj: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Queries active recurring subscriptions and fixed bills."""
+        target_db = self.subscriptions_db_id
+        if not target_db:
+            return []
+        res = self._query_database(
+            database_id=target_db,
+            filter_obj=filter_obj,
+            page_size=50,
+        )
+        return res.get("results", [])
+
+    def query_remittances(
+        self,
+        filter_obj: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """Queries international wire transfers and remittances."""
+        target_db = self.remittances_db_id
+        if not target_db:
+            return []
+        res = self._query_database(
+            database_id=target_db,
+            filter_obj=filter_obj,
+            page_size=50,
+        )
+        return res.get("results", [])
+
 
 

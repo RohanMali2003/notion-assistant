@@ -77,6 +77,42 @@ def test_execute_media_pipeline(mock_analyze):
     mock_tg.send_message.assert_called_once()
 
 
+@patch("app.media_service.analyze_image_with_gemini")
+def test_execute_media_pipeline_financial_receipt(mock_analyze):
+    mock_analyze.return_value = {
+        "title": "Stop & Shop Grocery Receipt",
+        "category": "DOCUMENT_RECEIPT",
+        "domain_tag": "Finances",
+        "synthesis": "Grocery receipt totaling $48.20 for bread, milk, and eggs.",
+        "action_items": [],
+        "full_text": "...",
+    }
+
+    mock_notion = MagicMock()
+    mock_notion.create_transaction.return_value = {
+        "id": "tx-receipt-456",
+        "url": "https://notion.so/tx-receipt-456",
+    }
+    mock_wa = MagicMock()
+    mock_tg = MagicMock()
+
+    res = execute_media_pipeline(
+        image_bytes=b"receipt_bytes",
+        mime_type="image/jpeg",
+        caption="Dinner groceries",
+        notion_client=mock_notion,
+        whatsapp_client=mock_wa,
+        telegram_client=mock_tg,
+    )
+
+    assert res["status"] == "ok"
+    assert res["title"] == "Stop & Shop Grocery Receipt"
+    assert res["domain_tag"] == "Finances"
+    mock_notion.create_transaction.assert_called_once()
+    assert "https://notion.so/tx-receipt-456" in res["reply_text"]
+
+
+
 @patch("app.whatsapp_client.httpx.Client")
 def test_whatsapp_download_media_bytes(mock_client_cls):
     mock_client = MagicMock()

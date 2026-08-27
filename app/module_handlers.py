@@ -654,6 +654,40 @@ class MotionHandler(BaseModuleHandler):
         return motion_reply
 
 
+class FinancesHandler(BaseModuleHandler):
+    """Handles personal finances, expense logging, roommate splits, queries, and wire transfers."""
+
+    @property
+    def module_name(self) -> str:
+        return "FINANCES"
+
+    async def execute(
+        self,
+        parsed_result: Any,
+        text: str,
+        notion_client: NotionAssistantClient,
+        sender_id: Optional[str] = None,
+    ) -> str:
+        from app.finance_service import execute_finance_action
+        from app.schemas import FinanceActionAnalysis
+
+        analysis = parsed_result if isinstance(parsed_result, FinanceActionAnalysis) else FinanceActionAnalysis(item_or_merchant=text)
+        action_fn = _get_app_main_fn("execute_finance_action", execute_finance_action)
+        res = await run_in_threadpool(
+            action_fn,
+            analysis=analysis,
+            notion_client=notion_client,
+            user_id=sender_id,
+        )
+        if sender_id:
+            conversation_memory.update_query_state(
+                sender_id,
+                last_module="FINANCES",
+                last_intent=analysis.action or "LOG_EXPENSE",
+            )
+        return res.get("reply_text", "Finance action recorded.")
+
+
 class HandlerRegistry:
     """Registry that manages and dispatches module handlers polymorphically."""
 
@@ -675,6 +709,7 @@ class HandlerRegistry:
             LeetcodeHandler(),
             DigestHandler(),
             MotionHandler(),
+            FinancesHandler(),
         ]
         for handler in defaults:
             self.register(handler)

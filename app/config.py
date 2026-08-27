@@ -66,7 +66,14 @@ class Settings:
     WHATSAPP_PHONE_NUMBER_ID: str = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
     WHATSAPP_API_URL: str = os.getenv("WHATSAPP_API_URL", "https://graph.facebook.com/v20.0")
     MOTION_DATA_DIR: str = os.getenv("MOTION_DATA_DIR", "data/motion")
+    NOTION_FINANCES_HUB_ID: str = os.getenv("NOTION_FINANCES_HUB_ID", "")
+    NOTION_TRANSACTIONS_DB_ID: str = os.getenv("NOTION_TRANSACTIONS_DB_ID", "")
+    NOTION_ACCOUNTS_DB_ID: str = os.getenv("NOTION_ACCOUNTS_DB_ID", "")
+    NOTION_SUBSCRIPTIONS_DB_ID: str = os.getenv("NOTION_SUBSCRIPTIONS_DB_ID", "")
+    NOTION_REMITTANCES_DB_ID: str = os.getenv("NOTION_REMITTANCES_DB_ID", "")
+    DEFAULT_USD_INR_FX_RATE: float = float(os.getenv("DEFAULT_USD_INR_FX_RATE", "87.0"))
 
 
 settings = Settings()
+
 

@@ -142,8 +142,35 @@ def execute_media_pipeline(
     notion_page_id = None
 
     try:
-        # If receipt/document with specific tasks, create task in Tasks DB
-        if category == "DOCUMENT_RECEIPT" or (action_items and category not in ("WHITEBOARD_DIAGRAM", "CODE_SNIPPET")):
+        # If receipt/invoice, log to Finances Transactions Tracker
+        is_financial_receipt = (
+            category == "DOCUMENT_RECEIPT"
+            and (
+                domain_tag == "Finances"
+                or any(k in title.lower() for k in ("receipt", "invoice", "expense"))
+                or (not action_items and any(k in f"{title} {synthesis}".lower() for k in ("receipt", "invoice", "subtotal", "amount paid", "$", "₹")))
+            )
+        )
+        if is_financial_receipt:
+            from app.finance_service import log_expense, infer_merchant_category
+            # Extract possible dollar amount from synthesis or title
+            amount_match = re.search(r"\$\s*([0-9]+(?:\.[0-9]{2})?)", f"{title} {synthesis}")
+            if not amount_match:
+                amount_match = re.search(r"(?:total|amount|paid|sum)[\s:]*[\$₹]?([0-9]+(?:\.[0-9]{2})?)", synthesis, re.IGNORECASE)
+            extracted_amount = float(amount_match.group(1)) if amount_match else 0.0
+
+            fin_cat = domain_tag if domain_tag != "Miscellaneous" else infer_merchant_category(title)
+            fin_res = log_expense(
+                item_or_merchant=title,
+                amount=extracted_amount,
+                currency="USD",
+                category=fin_cat,
+                notes=synthesis[:2000],
+                notion_client=notion,
+            )
+            notion_url = fin_res.get("page_url")
+        # If document with specific tasks, create task in Tasks DB
+        elif action_items and category not in ("WHITEBOARD_DIAGRAM", "CODE_SNIPPET"):
             task_res = notion.create_task(
                 title=title,
                 priority="Medium",

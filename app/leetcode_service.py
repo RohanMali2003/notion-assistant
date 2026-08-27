@@ -2,6 +2,7 @@ import html
 import logging
 import os
 import re
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
@@ -15,6 +16,11 @@ except (ImportError, AttributeError):
 
 from app.ai import DEFAULT_GEMINI_MODEL, generate_text, get_gemini_client, get_genai_types
 from app.config import settings
+from app.neetcode_data import (
+    classify_leetcode_track,
+    get_neetcode_details,
+    is_neetcode_250,
+)
 from app.notion_client import NotionAssistantClient
 from app.notifier import send_notification
 from app.schemas import (
@@ -622,20 +628,25 @@ def generate_leetcode_review(
 # --- Step 4: Background Pipeline Orchestrator ---
 
 def execute_leetcode_background_pipeline(
-    leetcode_req: LeetcodeReviewRequest,
+    leetcode_req: Optional[LeetcodeReviewRequest] = None,
     to_phone: Optional[str] = None,
     chat_id: Optional[str] = None,
     notion_client: Optional[NotionAssistantClient] = None,
     whatsapp_client: Optional[WhatsAppAssistantClient] = None,
     telegram_client: Optional[TelegramAssistantClient] = None,
 ) -> Dict[str, Any]:
-    """Execute asynchronous background pipeline for LEETCODE review:
+    """Execute asynchronous singular background pipeline for LEETCODE review:
 
     1. Fetch latest commit from LeetHub GitHub repo.
-    2. Query LeetCode public GraphQL API for difficulty and constraints.
-    3. Generate in-depth Gemini review with optimality and testing questions.
-    4. Write review into NOTION_LEETCODE_LOG_DB_ID.
-    5. Send follow-up WhatsApp/Telegram message with review results and fallback notice if applicable.
+    2. Classify track: NeetCode 250 vs Daily Challenge vs Contest vs Practice.
+    3. Query LeetCode public GraphQL API for difficulty, tags, and constraints.
+    4. Generate in-depth Gemini review with optimality and testing questions.
+    5. Write rich review into NOTION_LEETCODE_LOG_DB_ID with Track & Pattern.
+    6. Auto-close matching active tasks in Tasks Tracker.
+    7. Link to NeetCode 250 Roadmap in Subjects DB so % Completed updates.
+    8. Auto-schedule spaced-repetition follow-up task if Suboptimal or Hard.
+    9. Ingest evidence into Motion with track metadata.
+    10. Send rich consolidated WhatsApp/Telegram notification.
     """
     logger.info("Starting background LEETCODE pipeline...")
 
@@ -674,7 +685,17 @@ def execute_leetcode_background_pipeline(
             "error": str(gh_exc),
         }
 
-    # Step 2: Fetch constraints & difficulty from LeetCode GraphQL API
+    # Step 2: Track Classification (NeetCode 250, Daily Challenge, Contest, Practice)
+    track_info = classify_leetcode_track(
+        problem_title=commit_data.problem_title,
+        problem_slug=commit_data.problem_slug,
+        commit_message=commit_data.commit_message,
+        readme_content=commit_data.readme_content or "",
+    )
+    track_name = track_info["track"]
+    track_category = track_info.get("category")
+
+    # Step 3: Fetch constraints & difficulty from LeetCode GraphQL API
     problem_details = fetch_leetcode_problem_details(commit_data.problem_slug)
     if problem_details is None:
         logger.warning(
@@ -682,13 +703,22 @@ def execute_leetcode_background_pipeline(
             commit_data.problem_slug,
         )
 
-    # Step 3: Send code + constraints + difficulty to Gemini for review
+    # Step 4: Send code + constraints + difficulty to Gemini for review
     review_result = generate_leetcode_review(
         commit_data=commit_data,
         problem_details=problem_details,
     )
 
-    # Step 4: Write review into NOTION_LEETCODE_LOG_DB_ID
+    # Resolve patterns list
+    resolved_patterns = list(leetcode_req.patterns) if (leetcode_req and leetcode_req.patterns) else []
+    if track_info.get("pattern") and track_info["pattern"] not in resolved_patterns:
+        resolved_patterns.insert(0, track_info["pattern"])
+    if problem_details and problem_details.topic_tags:
+        for t in problem_details.topic_tags:
+            if t not in resolved_patterns:
+                resolved_patterns.append(t)
+
+    # Step 5: Write review into NOTION_LEETCODE_LOG_DB_ID
     notion_url: Optional[str] = None
     notion_page_id: Optional[str] = None
 
@@ -705,7 +735,8 @@ def execute_leetcode_background_pipeline(
             testing_questions=review_result.testing_questions,
             code=commit_data.code,
             problem_url=prob_url,
-            patterns=leetcode_req.patterns if leetcode_req else None,
+            patterns=resolved_patterns,
+            track=track_name,
         )
         notion_page_id = created_page.get("id") if isinstance(created_page, dict) else None
         notion_url = created_page.get("url") if isinstance(created_page, dict) else None
@@ -713,31 +744,86 @@ def execute_leetcode_background_pipeline(
             clean_id = notion_page_id.replace("-", "")
             notion_url = f"https://www.notion.so/{clean_id}"
         review_result.notion_page_url = notion_url
-        logger.info("Logged LeetCode review to Notion (page_id=%s)", notion_page_id)
-        try:
-            from app.motion import evidence_ingestion_engine
-            evidence_ingestion_engine.ingest_leetcode_review(
-                problem_title=review_result.problem_title,
-                pattern_notes=review_result.review_summary or "",
-                page_url=notion_url,
-                duration_hours=1.0,
-            )
-        except Exception as err:
-            logger.debug("Motion evidence ingestion skipped: %s", err)
+        logger.info("Logged LeetCode review to Notion (page_id=%s, track=%s)", notion_page_id, track_name)
     except Exception as notion_exc:
-        logger.warning("Could not log LeetCode review to Notion (%s). Continuing with notification.", notion_exc)
+        logger.warning("Could not log LeetCode review to Notion (%s). Continuing with pipeline.", notion_exc)
 
-    # Step 5: Construct Follow-up Notification Message
+    # Step 6: Auto-Close Matching Tasks in Tasks Tracker
+    completed_tasks = []
+    try:
+        completed_tasks = notion.find_and_complete_leetcode_tasks(
+            problem_title=review_result.problem_title,
+            problem_number=commit_data.problem_number,
+            slug=commit_data.problem_slug,
+            note_url=notion_url,
+        )
+    except Exception as task_exc:
+        logger.debug("Task auto-closure skipped or encountered error: %s", task_exc)
+
+    # Step 7: NeetCode 250 & Subject Roadmap Linkage
+    neetcode_updated = False
+    if track_info.get("is_neetcode_250") or track_name == "NeetCode 250":
+        try:
+            subj_page = notion.ensure_neetcode_250_subject_page()
+            if subj_page and subj_page.get("id"):
+                subj_id = subj_page["id"]
+                for ct in completed_tasks:
+                    if ct.get("id"):
+                        notion.link_task_to_subject(ct["id"], subj_id)
+                neetcode_updated = True
+        except Exception as subj_exc:
+            logger.debug("NeetCode 250 roadmap linkage skipped: %s", subj_exc)
+
+    # Step 8: Spaced Repetition Auto-Scheduling
+    spaced_rep_task: Optional[Dict[str, Any]] = None
+    if not review_result.is_optimal or review_result.verdict in ("Suboptimal", "Incorrect", "Review Needed") or review_result.difficulty == "Hard":
+        days_ahead = 3 if review_result.verdict in ("Suboptimal", "Incorrect") else 7
+        due_str = (datetime.now(timezone.utc) + timedelta(days=days_ahead)).strftime("%Y-%m-%d")
+        task_title = f"🔁 Re-solve: {review_result.problem_title} (Spaced Repetition)"
+        try:
+            notion.create_task(
+                title=task_title,
+                priority="Medium",
+                tag="Leetcode",
+                due_date=due_str,
+                description=f"Spaced repetition follow-up review for {review_result.problem_title}.\nPrevious review: {review_result.verdict} ({review_result.time_complexity})\n🔗 Notes: {notion_url or ''}",
+            )
+            spaced_rep_task = {"title": task_title, "due_date": due_str}
+            logger.info("Auto-scheduled spaced repetition task '%s' for %s", task_title, due_str)
+        except Exception as sr_err:
+            logger.debug("Could not create spaced repetition task: %s", sr_err)
+
+    # Step 9: Ingest Evidence into Motion
+    try:
+        from app.motion import evidence_ingestion_engine
+        evidence_ingestion_engine.ingest_leetcode_review(
+            problem_title=review_result.problem_title,
+            pattern_notes=f"Track: {track_name} ({track_category or 'Practice'}) | {review_result.review_summary or ''}",
+            page_url=notion_url,
+            duration_hours=1.0,
+        )
+    except Exception as err:
+        logger.debug("Motion evidence ingestion skipped: %s", err)
+
+    # Step 10: Construct Rich Follow-up Notification Message
     msg_lines = []
 
-    # If GraphQL fetch failed, explicitly notify user
     if review_result.fallback_mode:
         msg_lines.append("⚠️ _Note: Could not fetch constraints from LeetCode GraphQL API. Reviewing code without constraint context._\n")
 
     diff_str = f" • *{review_result.difficulty}*" if review_result.difficulty and review_result.difficulty != "Unknown" else ""
     opt_badge = "⚡ Optimal" if review_result.is_optimal else "⚠️ Suboptimal"
+    
+    # Track badge
+    track_badge = ""
+    if track_name == "NeetCode 250":
+        track_badge = f" • 🎯 *NeetCode 250 ({track_info.get('pattern') or 'DSA'})*"
+    elif track_name == "Daily Challenge":
+        track_badge = " • 📅 *Daily Challenge*"
+    elif track_name == "Contest":
+        track_badge = f" • 🏆 *{track_info.get('contest_name') or 'Contest'}*"
 
-    msg_lines.append(f"💻 *LeetCode Review: {review_result.problem_title}*{diff_str}")
+    msg_lines.append(f"💻 *LeetCode Review: {review_result.problem_title}*{diff_str}{track_badge}")
     msg_lines.append(f"📊 *Verdict:* {review_result.verdict} ({opt_badge})")
     msg_lines.append(f"⏱️ *Time:* {review_result.time_complexity or 'N/A'} | 💾 *Space:* {review_result.space_complexity or 'N/A'}\n")
 
@@ -748,12 +834,25 @@ def execute_leetcode_background_pipeline(
         q_text = "\n".join([f"• {q}" for q in review_result.testing_questions[:4]])
         msg_lines.append(f"🧪 *Targeted Testing Questions:*\n{q_text}\n")
 
+    # Workflow Actions Taken Summary
+    actions_taken = []
+    if completed_tasks:
+        task_names = ", ".join([f"'{t.get('title')}'" for t in completed_tasks])
+        actions_taken.append(f"✅ *Tasks Auto-Completed:* {task_names} → *Done*")
+    if neetcode_updated:
+        actions_taken.append(f"🎯 *NeetCode 250 Roadmap:* Progress updated in Subjects!")
+    if spaced_rep_task:
+        actions_taken.append(f"🔁 *Spaced Repetition:* Scheduled for *{spaced_rep_task['due_date']}*")
+
+    if actions_taken:
+        msg_lines.append("⚡ *Workflow Orchestration:*\n" + "\n".join(actions_taken) + "\n")
+
     if notion_url:
         msg_lines.append(f"🔗 *Notion Log:* {notion_url}")
 
     follow_up_message = clean_math_and_markdown("\n".join(msg_lines).strip(), for_whatsapp=True)
 
-    # Step 6: Send finished review back to WhatsApp / Telegram
+    # Step 11: Send finished review back to WhatsApp / Telegram
     send_notification(
         follow_up_message,
         to_phone=to_phone,
@@ -763,7 +862,6 @@ def execute_leetcode_background_pipeline(
         telegram_client=telegram,
     )
 
-
     return {
         "status": "ok",
         "problem_title": review_result.problem_title,
@@ -771,7 +869,13 @@ def execute_leetcode_background_pipeline(
         "verdict": review_result.verdict,
         "difficulty": review_result.difficulty,
         "is_optimal": review_result.is_optimal,
+        "track": track_name,
+        "category": track_category,
+        "completed_tasks": [t.get("title") for t in completed_tasks],
+        "neetcode_updated": neetcode_updated,
+        "spaced_repetition_scheduled": bool(spaced_rep_task),
         "fallback_mode": review_result.fallback_mode,
         "notion_page_id": notion_page_id,
         "notion_url": notion_url,
     }
+
