@@ -685,6 +685,118 @@ class FinancesHandler(BaseModuleHandler):
         return res.get("reply_text", "Finance action recorded.")
 
 
+class ExecutiveHandler(BaseModuleHandler):
+    """Handles Ocean vNext Executive Runtime: Strategic Agenda, Opportunity CRM, Compounding Assets & Decision Journal."""
+
+    @property
+    def module_name(self) -> str:
+        return "EXECUTIVE"
+
+    async def execute(
+        self,
+        parsed_result: Any,
+        text: str,
+        notion_client: NotionAssistantClient,
+        sender_id: Optional[str] = None,
+    ) -> str:
+        from app.executive.runtime import executive_runtime
+        from app.schemas import AmbientTriageAnalysis
+
+        clean = text.strip().lower()
+
+        # Fast direct human inquiries
+        if clean in ("who should i meet", "who should i meet?", "who to meet", "who to meet?", "who should i reach out to", "who should i reach out to?"):
+            return executive_runtime.answer_who_to_meet()
+
+        if clean in ("what am i forgetting", "what am i forgetting?", "forgetting"):
+            return executive_runtime.answer_what_am_i_forgetting()
+
+        if clean in ("what is slipping", "what is slipping?", "what's slipping", "what's slipping?", "slipping"):
+            return executive_runtime.answer_what_is_slipping()
+
+        if clean in ("what deserves attention", "what deserves attention?", "what should i focus on", "what should i focus on?", "lead domino", "focus"):
+            return executive_runtime.answer_what_deserves_attention()
+
+        if clean in ("what should i kill", "what should i kill?", "what to kill", "what should i drop", "what should i drop?", "prune"):
+            return executive_runtime.answer_what_should_i_kill()
+
+        if clean in ("balance sheet", "capital balance", "my balance sheet", "show balance sheet"):
+            return executive_runtime.format_balance_sheet()
+
+        # Direct structural queries
+        if clean in ("agenda", "show agenda", "battle plan", "strategic agenda"):
+            agenda_items = executive_runtime.get_active_agenda()
+            lines = ["🎯 **Current Strategic Agenda (Battle Priorities):**"]
+            for item in agenda_items:
+                lines.append(f"**#{item.id} {item.title}**")
+                if item.description:
+                    lines.append(f"  └ *{item.description}*")
+            return "\n".join(lines)
+
+        if clean in ("crm", "opportunities", "show opportunities", "pipeline", "show crm"):
+            entries = executive_runtime.get_crm_entries()
+            if not entries:
+                return "🔍 **Opportunity CRM:** No active opportunities tracked yet."
+            lines = [f"💼 **Opportunity CRM Pipeline ({len(entries)} entries):**"]
+            for e in entries:
+                status_icon = "🟢" if e.status.value == "Active" else ("🟡" if e.status.value == "Expiring" else "⚪")
+                lines.append(f"{status_icon} **{e.person_or_org}** (`{e.status.value}` | Depth: `{e.relationship_depth}`)")
+                lines.append(f"   Upside: *{e.potential_upside}*")
+                if e.next_move:
+                    lines.append(f"   Next Move: {e.next_move}")
+            return "\n".join(lines)
+
+        if clean in ("assets", "show assets", "asset ledger", "compounding assets"):
+            return executive_runtime.format_balance_sheet()
+
+        if clean in ("decisions", "decision review", "calibration", "decision journal"):
+            pending = executive_runtime.get_pending_calibration_reviews()
+            if not pending:
+                return "📖 **Decision Journal:** All recorded decisions are calibrated. No pending post-mortems."
+            lines = [f"📖 **Pending Decision Calibration Reviews ({len(pending)}):**"]
+            for d in pending:
+                lines.append(f"• **{d.decision}** (Review Date: `{d.review_date}`)")
+                lines.append(f"  Prediction: *{d.prediction}*")
+                lines.append(f"  Rationale: {d.reason}")
+            return "\n".join(lines)
+
+        triage = parsed_result if isinstance(parsed_result, AmbientTriageAnalysis) else AmbientTriageAnalysis()
+
+        # Ingestion mutations
+        if triage.extracted_crm:
+            executive_runtime.upsert_crm_entry(triage.extracted_crm)
+
+        if triage.extracted_decision:
+            executive_runtime.record_decision(triage.extracted_decision)
+
+        # Silent task creation if follow-up task extracted
+        if triage.extracted_task_title:
+            try:
+                await run_in_threadpool(
+                    notion_client.create_task,
+                    title=triage.extracted_task_title,
+                    priority="High" if triage.requires_interruption else "Medium",
+                    tag="Admin",
+                    due_date=None,
+                )
+            except Exception as e:
+                logger.warning("Silent task sync warning: %s", e)
+
+        # Record triage event
+        executive_runtime.record_triage_event(
+            text=text,
+            triage_level=triage.triage_level,
+            payload=triage.model_dump() if hasattr(triage, "model_dump") else {},
+        )
+
+        reply = executive_runtime.synthesize_executive_response(triage=triage, raw_text=text)
+
+        if sender_id:
+            conversation_memory.update_query_state(sender_id, last_module="EXECUTIVE", last_intent="AMBIENT_TRIAGE")
+
+        return reply
+
+
 class HandlerRegistry:
     """Registry that manages and dispatches module handlers polymorphically."""
 
@@ -707,6 +819,7 @@ class HandlerRegistry:
             DigestHandler(),
             MotionHandler(),
             FinancesHandler(),
+            ExecutiveHandler(),
         ]
         for handler in defaults:
             self.register(handler)

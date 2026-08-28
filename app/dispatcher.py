@@ -556,6 +556,12 @@ async def _handle_finances(parsed_result: Any, text: str, notion_client: NotionA
     return res.get("reply_text", "Finance action recorded.")
 
 
+async def _handle_executive(parsed_result: Any, text: str, notion_client: NotionAssistantClient, sender_id: Optional[str]) -> str:
+    from app.module_handlers import ExecutiveHandler
+    handler = ExecutiveHandler()
+    return await handler.execute(parsed_result, text, notion_client, sender_id=sender_id)
+
+
 _ACTION_HANDLERS = {
     "MEMORY_CONTROL": _handle_memory_control,
     "BATCH_TASK_ACTION": _handle_batch_task_action,
@@ -570,6 +576,7 @@ _ACTION_HANDLERS = {
     "MOTION": _handle_motion,
     "COMPOUND": _handle_compound,
     "FINANCES": _handle_finances,
+    "EXECUTIVE": _handle_executive,
 }
 
 
@@ -685,6 +692,26 @@ async def process_incoming_text_message(
             conversation_memory.add_assistant_message(sender_id, reply_text, module="ROLLBACK")
         return reply_text
 
+    # Ocean vNext Fast-Paths: Human Inquiries & Executive Reality Radar
+    if clean_lower in (
+        "who should i meet", "who to meet", "who should i reach out to",
+        "what am i forgetting", "what is slipping", "what's slipping", "slipping",
+        "what deserves attention", "what should i focus on", "lead domino", "focus",
+        "what should i kill", "what to kill", "what should i drop", "prune",
+        "balance sheet", "capital balance", "my balance sheet", "show balance sheet",
+        "agenda", "show agenda", "battle plan", "strategic agenda",
+        "crm", "opportunities", "show opportunities", "pipeline", "show crm",
+        "assets", "show assets", "asset ledger", "compounding assets",
+        "decisions", "decision review", "calibration", "decision journal"
+    ):
+        conversation_memory.add_user_message(sender_id, text)
+        fast_result = text
+        reply_text = await execute_module_action("EXECUTIVE", fast_result, text, notion_client, sender_id=sender_id)
+        if reply_text:
+            send_notification(reply_text, to_phone=to_phone, chat_id=chat_id, whatsapp_client=whatsapp_client, telegram_client=telegram_client)
+            conversation_memory.add_assistant_message(sender_id, reply_text, module="EXECUTIVE")
+        return reply_text
+
     # 4. Context Enrichment
     conversation_memory.add_user_message(sender_id, text)
     context = conversation_memory.format_context_prompt(sender_id, max_turns=4)
@@ -696,8 +723,8 @@ async def process_incoming_text_message(
     analyze_fn = get_fn("analyze_user_text_two_stage", analyze_user_text_two_stage)
     module, parsed_result = await run_in_threadpool(analyze_fn, text, context=context)
 
-    # Background entity extraction for knowledge modules
-    if module in ("MIND", "LEARNING", "LEETCODE", "DOCUMENT_APPEND"):
+    # Background entity extraction for knowledge & executive modules
+    if module in ("MIND", "LEARNING", "LEETCODE", "DOCUMENT_APPEND", "EXECUTIVE"):
         background_tasks.add_task(graph_memory.extract_and_index_entities_from_text, text, module)
 
     # 6. Asynchronous Background Pipelines

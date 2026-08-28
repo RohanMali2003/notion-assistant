@@ -18,6 +18,7 @@ class ModuleEnum(str, Enum):
     SEARCH = "SEARCH"
     DIGEST = "DIGEST"
     MOTION = "MOTION"
+    EXECUTIVE = "EXECUTIVE"
     ROLLBACK = "ROLLBACK"
     COMPOUND = "COMPOUND"
     FINANCES = "FINANCES"
@@ -37,12 +38,13 @@ class ModuleClassification(BaseModel):
         "SEARCH",
         "DIGEST",
         "MOTION",
+        "EXECUTIVE",
         "ROLLBACK",
         "COMPOUND",
         "FINANCES",
     ] = Field(
         ...,
-        description="The target module: TASKS, TASK_ACTION, BATCH_TASK_ACTION, DOCUMENT_APPEND, MEMORY_CONTROL, MIND, LEARNING, LEETCODE, SEARCH, DIGEST, MOTION, ROLLBACK, COMPOUND, or FINANCES."
+        description="The target module: TASKS, TASK_ACTION, BATCH_TASK_ACTION, DOCUMENT_APPEND, MEMORY_CONTROL, MIND, LEARNING, LEETCODE, SEARCH, DIGEST, MOTION, EXECUTIVE, ROLLBACK, COMPOUND, or FINANCES."
     )
     raw_text: str = Field(
         default="",
@@ -729,4 +731,167 @@ class FinanceActionAnalysis(BaseModel):
         default=None,
         description="Additional transaction notes, memo, or receipt breakdown."
     )
+
+
+# --- Ocean vNext: Executive Runtime & Judgment Compounding Schemas ---
+
+class OpportunityCRMStatus(str, Enum):
+    """Lifecycle states for Opportunity CRM."""
+    SLEEPING = "Sleeping"
+    ACTIVE = "Active"
+    BLOCKED = "Blocked"
+    EXPIRING = "Expiring"
+    WON = "Won"
+    LOST = "Lost"
+
+
+class OpportunityCRMEntry(BaseModel):
+    """Venture Capitalist style Opportunity & Relationship CRM record."""
+    id: Optional[str] = None
+    person_or_org: str = Field(..., description="Name of the person, professor, lab, recruiter, or organization.")
+    affiliation: Optional[str] = Field(default=None, description="Department, company, or institution (e.g. 'UMass CICS', 'Google').")
+    potential_upside: str = Field(..., description="High-leverage strategic upside (e.g. 'Research RA in Systems', 'Tier-1 Rec Letter', 'Internship').")
+    relationship_depth: Literal["Cold", "Warm", "Trusted", "Core Collaborator"] = Field(
+        default="Warm",
+        description="Depth and trust level of the relationship."
+    )
+    status: OpportunityCRMStatus = Field(
+        default=OpportunityCRMStatus.ACTIVE,
+        description="Current lifecycle state: Sleeping, Active, Blocked, Expiring, Won, Lost."
+    )
+    next_move: Optional[str] = Field(
+        default=None,
+        description="Lowest-friction, highest-leverage concrete next action to take."
+    )
+    mutual_interests: Optional[str] = Field(
+        default=None,
+        description="Shared research areas, technologies, or mutual value proposition."
+    )
+    introduced_by: Optional[str] = Field(
+        default=None,
+        description="Referrer or context of introduction."
+    )
+    last_touchpoint: Optional[str] = Field(
+        default=None,
+        description="ISO date or timestamp of last meaningful interaction."
+    )
+    linked_agenda_item_id: Optional[int] = Field(
+        default=None,
+        description="Index or ID of the Strategic Agenda item this opportunity advances."
+    )
+    notes: Optional[str] = Field(
+        default=None,
+        description="Additional context, meeting highlights, or key takeaways."
+    )
+
+
+class StrategicAgendaItem(BaseModel):
+    """Active battle plan priority."""
+    id: int = Field(..., description="Rank or priority index (1-5).")
+    title: str = Field(..., description="Title of the battle priority.")
+    description: Optional[str] = Field(default=None, description="Scope and success criteria.")
+    target_horizon_months: int = Field(default=6, description="Target execution horizon in months.")
+    is_active: bool = Field(default=True, description="Whether currently active in the battle plan.")
+
+
+class CompoundingAsset(BaseModel):
+    """Compounding leverage asset."""
+    id: Optional[str] = None
+    name: str = Field(..., description="Name of the asset (e.g. 'Ocean Core System', 'Faculty Network', 'Runway').")
+    category: Literal["Technical", "Reputational", "Financial", "Biological", "Institutional"] = Field(
+        ...,
+        description="Asset category."
+    )
+    current_value_summary: str = Field(..., description="Summary of current strength or status.")
+    trend: Literal["Compounding", "Stable", "At Risk", "Degrading"] = Field(
+        default="Compounding",
+        description="Current trajectory trend."
+    )
+    threats: Optional[str] = Field(default=None, description="Active risks or degradation vectors.")
+    maintenance_action: Optional[str] = Field(default=None, description="Required maintenance or compounding action.")
+
+
+class DecisionJournalEntry(BaseModel):
+    """Structured record for compounding personal judgment and prediction calibration."""
+    id: Optional[str] = None
+    decision: str = Field(..., description="The core decision made (e.g. 'Joined Prof. Berger Lab').")
+    strategic_agenda_item: Optional[str] = Field(
+        default=None,
+        description="Which Strategic Agenda item this decision serves."
+    )
+    reason: str = Field(..., description="Primary justification and rationale.")
+    alternatives_rejected: List[str] = Field(
+        default_factory=list,
+        description="Key alternatives considered and why they were rejected."
+    )
+    underlying_assumptions: List[str] = Field(
+        default_factory=list,
+        description="Hypotheses or conditions upon which this decision is predicated."
+    )
+    prediction: str = Field(
+        ...,
+        description="Explicit testable forecast of outcome within review horizon."
+    )
+    confidence: Literal["HIGH", "MEDIUM", "LOW"] = Field(
+        default="HIGH",
+        description="Confidence level at the moment of decision."
+    )
+    created_at: Optional[str] = Field(default=None, description="ISO timestamp of decision.")
+    review_date: Optional[str] = Field(
+        default=None,
+        description="Target date for post-mortem review (typically 3-6 months out)."
+    )
+    outcome_post_mortem: Optional[str] = Field(
+        default=None,
+        description="Actual outcome recorded during post-mortem calibration."
+    )
+    status: Literal["PENDING_REVIEW", "REVIEWED", "CANCELLED"] = Field(
+        default="PENDING_REVIEW",
+        description="Review status."
+    )
+
+
+class MemoryTriageLevel(str, Enum):
+    """Memory & Reality Triage categorization."""
+    DISCARD = "DISCARD"              # Ephemeral noise, no reality change
+    WORKING_MEMORY = "WORKING_MEMORY" # Ephemeral task context (7-14d rolling)
+    WORLD_MODEL = "WORLD_MODEL"       # Strategic/relational state change
+    CONSTITUTION = "CONSTITUTION"     # Core invariant/identity update
+
+
+class AmbientTriageAnalysis(BaseModel):
+    """Single-pass Ambient Understanding & Ingestion schema."""
+    triage_level: MemoryTriageLevel = Field(
+        default=MemoryTriageLevel.WORKING_MEMORY,
+        description="Triage destination based on reality change."
+    )
+    reality_changed: bool = Field(
+        default=False,
+        description="Whether this message introduces a meaningful change in real-world state."
+    )
+    extracted_crm: Optional[OpportunityCRMEntry] = Field(
+        default=None,
+        description="Extracted person, professor, recruiter, or high-upside opportunity if mentioned."
+    )
+    extracted_decision: Optional[DecisionJournalEntry] = Field(
+        default=None,
+        description="Extracted strategic decision, trade-off, or commitment if mentioned."
+    )
+    extracted_finance: Optional[FinanceActionAnalysis] = Field(
+        default=None,
+        description="Extracted financial expenditure, split, or income if mentioned."
+    )
+    extracted_task_title: Optional[str] = Field(
+        default=None,
+        description="Extracted concrete task or follow-up action if mentioned."
+    )
+    requires_interruption: bool = Field(
+        default=False,
+        description="True if an asymmetric bet or catastrophic regret risk requires urgent pre-drafted intervention."
+    )
+    intervention_rationale: Optional[str] = Field(
+        default=None,
+        description="Why an immediate high-conviction intervention is justified."
+    )
+
 

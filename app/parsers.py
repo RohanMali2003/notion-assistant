@@ -10,16 +10,20 @@ from typing import Any, Optional, Tuple, Union
 
 from app.ai import generate_structured
 from app.schemas import (
+    AmbientTriageAnalysis,
     BatchTaskActionAnalysis,
     CompoundPlan,
+    DecisionJournalEntry,
     DocumentAppendAnalysis,
     FinanceActionAnalysis,
     FinanceSplitRecord,
     LearningRequest,
     LeetcodeReviewRequest,
     MemoryGovernanceAnalysis,
+    MemoryTriageLevel,
     MindEntry,
     ModuleClassification,
+    OpportunityCRMEntry,
     RollbackAnalysis,
     SearchQueryAnalysis,
     TaskActionAnalysis,
@@ -34,6 +38,7 @@ logger = logging.getLogger("notion-assistant.parsers")
 
 STAGE1_SYSTEM_INSTRUCTION = (
     "You are a lightweight intent routing classifier. Classify the user's message into exactly one MODULE:\n"
+    "- EXECUTIVE: Meeting key people, faculty, professors, recruiters, founders, or potential collaborators (e.g. 'met Prof. Berger at CICS today about his memory profiler', 'talked with Google recruiter Sarah', 'coffee with founder Alex'); recording strategic decisions, trade-offs, or career bets (e.g. 'decided to take CS 677 instead of 590 because of systems lab', 'decided to prioritize research over GPA'); viewing or updating the Strategic Agenda, Opportunity CRM, or Decision Journal (e.g. 'show agenda', 'show opportunities', 'crm status', 'decision review').\n"
     "- ROLLBACK: Undoing an action Ocean just performed, reverting a change Ocean just made, or correcting Ocean's own mistake from the last turn (e.g. 'undo that', 'revert', 'cancel last action', 'no, put them in reading list instead', 'undo last task'). Also use for compound rollback + reroute (e.g. 'no, delete those two tasks and put it in reading list'). Do NOT use ROLLBACK when the user wants to delete a specific named task — use TASK_ACTION for that.\n"
     "- DOCUMENT_APPEND: Adding or appending books, articles, notes, ideas, thoughts, bullets, or to-do items into existing Notion workspace pages or databases (e.g. 'add to my reading list: 1. The pragmatic programmer 2. A philosophy of software design', 'add Build AI voice agent to Ideas for projects', 'append to Year 1 Budget: Laptop insurance 200 USD', 'add note to Finances for Umass fall: Email bursar', 'put into Reading List: Clean Code').\n"
     "- TASKS: Creating single new tasks, querying pending or today's tasks, priority queries (e.g. 'high priority tasks'), and conversational follow-ups (e.g. 'others?', 'show more', 'next').\n"
@@ -416,6 +421,35 @@ def parse_finances_stage2(text: str, context: Optional[str] = None) -> FinanceAc
     )
 
 
+STAGE2_EXECUTIVE_INSTRUCTION = (
+    "Extract strategic CRM, decision journal, and triage details from the user message:\n"
+    "- triage_level: DISCARD (trivial ephemeral noise), WORKING_MEMORY (short-term operational context), WORLD_MODEL (strategic/relational/opportunity state change), or CONSTITUTION (core invariant/identity).\n"
+    "- reality_changed: true if the message introduces a real-world change in state, relationships, or commitments.\n"
+    "- extracted_crm: Extract person_or_org, affiliation, potential_upside, relationship_depth (Cold/Warm/Trusted/Core Collaborator), status (Sleeping/Active/Blocked/Expiring/Won/Lost), next_move (concrete next action), mutual_interests, and notes if someone was met or an opportunity was discussed.\n"
+    "- extracted_decision: Extract decision, strategic_agenda_item, reason, alternatives_rejected, underlying_assumptions, prediction, and confidence (HIGH/MEDIUM/LOW) if a decision was made.\n"
+    "- extracted_finance: Extract financial details if an expense or transaction was mentioned.\n"
+    "- extracted_task_title: Extract specific task if a follow-up action was mentioned.\n"
+    "- requires_interruption: true if an asymmetric opportunity or catastrophic regret risk requires an urgent high-conviction intervention.\n"
+    "- intervention_rationale: Explanation of why an immediate high-conviction intervention is justified."
+)
+
+
+def parse_executive_stage2(text: str, context: Optional[str] = None) -> AmbientTriageAnalysis:
+    """Stage 2: Parse EXECUTIVE module into structured AmbientTriageAnalysis."""
+    fallback = AmbientTriageAnalysis(
+        triage_level=MemoryTriageLevel.WORLD_MODEL,
+        reality_changed=True,
+        extracted_task_title=text[:60] if text else None,
+    )
+    return generate_structured(
+        prompt=text,
+        schema=AmbientTriageAnalysis,
+        system_instruction=STAGE2_EXECUTIVE_INSTRUCTION,
+        context=context,
+        fallback_default=fallback,
+    )
+
+
 # ==========================================
 # --- Two-Stage Pipeline Orchestration ---
 # ==========================================
@@ -423,7 +457,7 @@ def parse_finances_stage2(text: str, context: Optional[str] = None) -> FinanceAc
 def analyze_user_text_two_stage(
     text: str,
     context: Optional[str] = None,
-) -> Tuple[str, Union[TaskAnalysis, MindEntry, LearningRequest, LeetcodeReviewRequest, SearchQueryAnalysis, str]]:
+) -> Tuple[str, Union[TaskAnalysis, MindEntry, LearningRequest, LeetcodeReviewRequest, SearchQueryAnalysis, AmbientTriageAnalysis, str]]:
     """Execute two-stage Gemini pipeline: Stage 1 classification -> Stage 2 module-specific parsing."""
     import sys
     app_main = sys.modules.get("app.main")
@@ -485,6 +519,9 @@ def analyze_user_text_two_stage(
     elif module == "FINANCES":
         p_fn = get_fn("parse_finances_stage2", parse_finances_stage2)
         parsed = p_fn(raw_text, context=context) if context else p_fn(raw_text)
+    elif module == "EXECUTIVE":
+        p_fn = get_fn("parse_executive_stage2", parse_executive_stage2)
+        parsed = p_fn(raw_text, context=context) if context else p_fn(raw_text)
     elif module in ("DIGEST", "MOTION"):
         parsed = raw_text
     else:
@@ -492,7 +529,6 @@ def analyze_user_text_two_stage(
         parsed = p_fn(raw_text, context=context) if context else p_fn(raw_text)
 
     return module, parsed
-
 
 
 def analyze_user_text_with_gemini(text: str) -> TaskAnalysis:
