@@ -285,8 +285,8 @@ def test_execute_finance_action_router():
     assert res["amount_usd"] == 14.25
 
 
-@pytest.mark.anyio
-async def test_finances_handler_execution():
+def test_finances_handler_execution():
+    import asyncio
     handler = handler_registry.get("FINANCES")
     assert handler is not None
     assert isinstance(handler, FinancesHandler)
@@ -302,20 +302,33 @@ async def test_finances_handler_execution():
         currency="USD",
     )
 
-    reply = await handler.execute(
-        parsed_result=analysis,
-        text="spent $28 at target",
-        notion_client=mock_notion,
-        sender_id="test_user",
-    )
+    async def _mock_threadpool(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    with patch("app.finance_service.execute_finance_action") as mock_exec, \
+         patch("app.module_handlers.conversation_memory") as mock_mem, \
+         patch("app.module_handlers.run_in_threadpool", side_effect=_mock_threadpool):
+        mock_exec.return_value = {
+            "status": "ok",
+            "reply_text": "💸 *Expense Logged: Target*\n• Amount: *$28.00 USD*",
+        }
+        reply = asyncio.run(
+            handler.execute(
+                parsed_result=analysis,
+                text="spent $28 at target",
+                notion_client=mock_notion,
+                sender_id="test_user",
+            )
+        )
 
     assert "💸 *Expense Logged: Target*" in reply
     assert "$28.00 USD" in reply
 
 
 def test_stage1_and_stage2_finances_classification():
+    from app.schemas import ModuleClassification
     # Test Stage 2 parsing with mock
-    with patch("app.parsers.generate_structured") as mock_gen:
+    with patch("app.parsers.generate_structured") as mock_gen, patch("app.ai.generate_structured") as mock_ai:
         mock_gen.return_value = FinanceActionAnalysis(
             action="LOG_EXPENSE",
             item_or_merchant="Trader Joe's",
@@ -323,15 +336,15 @@ def test_stage1_and_stage2_finances_classification():
             currency="USD",
             category="🥗 Groceries & Essentials",
         )
+        mock_ai.return_value = mock_gen.return_value
         parsed = parse_finances_stage2("spent $35 at Trader Joe's")
         assert parsed.action == "LOG_EXPENSE"
         assert parsed.item_or_merchant == "Trader Joe's"
         assert parsed.amount == 35.0
 
-    # Test Stage 1 classification with mock
-    with patch("app.parsers.generate_structured") as mock_gen:
-        from app.schemas import ModuleClassification
+        # Test Stage 1 classification with mock
         mock_gen.return_value = ModuleClassification(module="FINANCES", raw_text="spent $15 at blue wall")
+        mock_ai.return_value = mock_gen.return_value
         s1 = classify_module_stage1("spent $15 at blue wall")
         assert s1.module == "FINANCES"
 

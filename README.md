@@ -1,34 +1,73 @@
-# 🌊 Ocean — The Intelligent Life, Study, Research & Strategic Second-Brain Operating System
+# 🌊 Ocean — The Autonomous Personal Executive Organization & Multimodal Second-Brain OS
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688.svg)](https://fastapi.tiangolo.com/)
 [![Gemini 2.5/3.5](https://img.shields.io/badge/Google%20Gemini-Flash%20%7C%20Vision%20%7C%20Grounding-8E7CC3.svg)](https://ai.google.dev/)
+[![Executive Staff Council](https://img.shields.io/badge/Executive%20Staff-Chief%20of%20Staff%20%2B%204%20Minds-FF6F00.svg)](app/executive/)
+[![Finances 2.0](https://img.shields.io/badge/Finances-2.0%20Double--Entry%20OS-00C853.svg)](app/finance/)
 [![WhatsApp Cloud API](https://img.shields.io/badge/WhatsApp-Cloud%20API-25D366.svg)](https://developers.facebook.com/)
 [![Telegram Bot](https://img.shields.io/badge/Telegram-Bot%20API-2CA5E0.svg)](https://core.telegram.org/bots/api)
 [![Notion API](https://img.shields.io/badge/Notion-Workspace%20OS-000000.svg)](https://developers.notion.com/)
-[![Motion v3](https://img.shields.io/badge/Motion-v3%20Strategic%20Mentor-FF6F00.svg)](docs/motion_v3_spec.md)
-[![Finances 2.0](https://img.shields.io/badge/Finances-2.0%20Double--Entry%20OS-00C853.svg)](app/finance/)
-[![Tests](https://img.shields.io/badge/tests-315%20passed-success.svg)](https://pytest.org/)
+[![Tests](https://img.shields.io/badge/tests-344%20passed-success.svg)](https://pytest.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> *"A $0/month context-aware, multimodal second brain, double-entry financial operating system, and proactive strategic intelligence mentor powered by Google Gemini 2.5/3.5, Ocean Motion v3, WhatsApp Cloud API, Telegram Bot, GitHub Actions, SQLite, and Notion."*
+> *"A $0/month context-aware, multimodal second brain, double-entry financial operating system, and four-mind autonomous executive organization powered by Google Gemini, Chief of Staff Council, SQLite, WhatsApp Cloud API, Telegram Bot, and Notion."*
 
 ---
 
 ## ⚡ What is Ocean?
 
-**Ocean** is an autonomous, context-aware AI operating system designed to manage your life, academic curriculum, research roadmaps, personal finances, coding practice, and second-brain knowledge base directly from **WhatsApp** and **Telegram**.
+**Ocean is not a task manager, a productivity app, or a simple chatbot.**
 
-Instead of wrestling with mobile Notion interfaces or manual spreadsheets, you communicate with Ocean in natural human language: drop links, snap whiteboard diagrams and receipts, review LeetCode algorithms automatically from GitHub pushes, track finances via a mathematically rigorous double-entry accounting engine, govern long-term memory, undo accidental mutations with 0ms latency, and consult **Motion** for high-leverage strategic trajectory mentorship.
+It is your **Personal Executive Organization**—operating as an integrated, shared-memory executive staff for an ambitious technical builder optimizing for **long-term leverage, professional reputation, career optionality, and personal autonomy**.
 
-Ocean operates with a **Tri-Persona Architecture**:
-1. **🌊 Ocean Core (Execution Engine)**: Fast-path task management, dynamic workspace hierarchy traversal, deep block content reading, curriculum compiler, second-brain search, 1-tap URL digestion, multimodal vision, daily reflections, Substack drafting, and atomic transaction rollbacks.
-2. **🧭 Ocean Motion (Strategic Mentorship Persona — v1 → v3)**: Strategic reasoning, multi-window evidence ingestion, strategic drift detection, critical path milestone DAGs, predictive scenario forecasting, cognitive sustainability & burnout monitoring, Socratic pre-mortem dialogue, and autonomous weekly executive briefings.
-3. **💰 Finances 2.0 (Double-Entry Financial Operating System)**: Pure double-entry general ledger with zero stored balances, discrete event-driven cash flow simulation, Splitwise-style greedy roommate debt simplifier, perceptual receipt image hashing, dedicated natural-language query engine, and explainable prioritized proactive advisory.
+Most personal operating systems fail because they optimize for **task volume** (doing things fast). Ocean optimizes for **Decision Quality** (doing the right things). It views your life through capital allocation, asset portfolios, red-team pre-mortems, and mathematical invariants rather than endless to-do lists.
+
+You communicate with Ocean directly via **WhatsApp** and **Telegram** in natural human language: drop links, snap receipts and whiteboard diagrams, review LeetCode algorithms automatically from GitHub pushes, manage finances through a strict double-entry accounting engine, govern long-term graph memory, undo accidental mutations with 0ms latency, and convene an **Executive Council** for high-stakes strategic decision making.
 
 ---
 
-## 🌟 System Architecture & Tri-Persona Model
+## 🏛️ The Four-Tier Executive Hierarchy
+
+Ocean unifies constitution, portfolio strategy, multi-mind executive intelligence, and tactical execution across four distinct tiers:
+
+```mermaid
+graph TD
+    subgraph Tier 1: Strategic Constitution ["Tier 1: Strategic Constitution (Immutable Bedrock)"]
+        CONST["Optimization Function · Decision Hierarchy · Core Identity · Invariants"]
+    end
+
+    subgraph Tier 2: Strategic Portfolio ["Tier 2: Strategic Portfolio & Capital Model"]
+        PORT["Asset Allocation: Ocean · UMass/Research · Career · Health · Network"]
+        CAP["7-Dimensional Capital Accounting: Technical · Social · Reputational · Financial · Health"]
+    end
+
+    subgraph Tier 3: Executive Staff ["Tier 3: Executive Intelligence (Chief of Staff)"]
+        COS["Chief of Staff Orchestrator"]
+        IA["1. Investment Advisor<br/>(Capital Allocation & Opportunity Cost)"]
+        EC["2. Executive Coach<br/>(Accountability & 6 Weekly Questions)"]
+        OM["3. Operations Manager<br/>(Scheduling, Tasks & Feasibility)"]
+        DA["4. Devil's Advocate<br/>(Red-Teaming, Pre-Mortems & Fragility)"]
+    end
+
+    subgraph Tier 4: Execution Engines ["Tier 4: Unified Execution Engines"]
+        OPS["Operations Engine (Tasks / Hierarchy / 0ms Rollbacks)"]
+        FIN["Finances 2.0 Engine (Double-Entry / Discrete Forecasting)"]
+        LRN["Learning Engine (LeetCode / Grounded Curriculum)"]
+        KNW["Knowledge Engine (Graph DB / Memory Governance)"]
+    end
+
+    CONST -->|Governs & Constrains| PORT
+    PORT -->|Directs & Weights| COS
+    COS --> IA & EC & OM & DA
+    IA & EC & OM & DA -->|Deliberates & Synthesizes| COS
+    COS -->|Dispatches Directives| Tier 4
+    Tier 4 -->|Logs Capital Transactions & Evidence| CAP
+```
+
+---
+
+## 🌟 System Architecture & Ingress Dispatch
 
 ```
  ┌───────────────────────────┐         ┌─────────────────────────────────────────────────────────────┐
@@ -41,45 +80,86 @@ Ocean operates with a **Tri-Persona Architecture**:
  │ GitHub Push (LeetHub)     │──┤      │              │              │              │                 │
  └───────────────────────────┘  │      │              ▼              ▼              ▼                 │
  ┌───────────────────────────┐  │      │      ┌───────────────┐┌────────────┐┌────────────────┐      │
- │ REST API (/motion/*)      │──┘      │      │  🌊 Ocean     ││ 💰 Finance ││  🧭 Motion v3  │      │
- └───────────────────────────┘         │      │  (Execution)  ││ (Accounting)││  (Strategy)    │      │
+ │ REST API (/motion/*)      │──┘      │      │  🏛️ Executive  ││ 💰 Finance ││  🌊 Ocean Core │      │
+ └───────────────────────────┘         │      │  (Staff/Motion)││ (Ledger OS)││  (Execution)   │      │
                                        │      └───────┬───────┘└──────┬─────┘└────────┬───────┘      │
                                        │              │               │               │              │
                                        │  ┌───────────┴───────────────┴───────────────┴───────────┐  │
-                                       │  │ • 2-Stage Gemini Routing   • SQLite Single Record DB  │  │
-                                       │  │ • Fast-Paths (0ms Latency) • 3-Tier Matcher & Rollback│  │
-                                       │  │ • Dynamic Schema Engine    • Async Background Pipeline│  │
+                                       │  │ • Chief of Staff Council   • SQLite Single Record DB  │  │
+                                       │  │ • 7-Capital Vector Ledger  • 3-Tier Matcher & Rollback│  │
+                                       │  │ • Immutable Constitution   • Async Background Pipeline│  │
                                        │  └───────────────────────────┬───────────────────────────┘  │
                                        └──────────────────────────────┼──────────────────────────────┘
                                                                       │
                                        ┌──────────────────────────────┴──────────────────────────────┐
                                        ▼                                                             ▼
                         ┌──────────────────────────────┐                            ┌────────────────────────────────┐
-                        │       Notion Workspace       │                            │  Proactive Dispatch & Outbound │
-                        │ • Tasks Tracker DB           │                            │ • WhatsApp 24h Template Outbound│
-                        │ • Dynamic Workspace Hierarchy│                            │ • Telegram Scheduled Digests   │
-                        │ • Subjects & Resources DB    │                            │ • Weekly Velocity Reviews      │
-                        │ • Substack & Ramblings DB    │                            │ • Financial Runway Alerts      │
-                        │ • Transactions & Budgets DB  │                            │ • Daily Deadlines & Reminders  │
-                        │ • LeetCode Log DB            │                            │ • Nightly Duplicate Detection  │
+                        │       Notion Workspace       │                            │  Proactive Outbound Broadcast  │
+                        │ • Tasks Tracker DB           │                            │ • WhatsApp 24h Template Alerts │
+                        │ • Dynamic Hierarchy Folders  │                            │ • Telegram Scheduled Digests   │
+                        │ • Subjects & Resources DB    │                            │ • Executive Sunday Briefings   │
+                        │ • Substack & Ramblings DB    │                            │ • Cash Flow & Runway Alerts    │
+                        │ • Transactions & Budgets DB  │                            │ • Morning Actionable Deadlines │
+                        │ • LeetCode Log DB            │                            │ • Autonomous Rebalancing Alerts│
                         └──────────────────────────────┘                            └────────────────────────────────┘
 ```
 
 ---
 
-## 🌟 Superpowers & Modules
+## 💎 Core Subsystems & Superpowers
 
-### 💰 Part A: Finances 2.0 — Pure Double-Entry Personal Finance OS
+### 🏛️ Part 1: The Personal Executive Staff & Strategic Intelligence
+
+Rather than a single prompt trying to do everything, Ocean deploys a **Four-Mind Executive Staff** orchestrated by the **Chief of Staff**:
+
+```
+                                 [ User Proposal / Strategic Dilemma ]
+                                                  │
+                                                  ▼
+                                     Chief of Staff Orchestrator
+                                                  │
+                ┌───────────────────┬─────────────┴─────┬───────────────────┐
+                ▼                   ▼                   ▼                   ▼
+      [ Investment Advisor ] [ Executive Coach ] [ Operations Mgr ] [ Devil's Advocate ]
+      - Capital Return       - Socratic Query    - Feasibility      - Failure Modes
+      - Opportunity Cost     - Accountability    - Schedule/Block   - Blind Spots
+      - Asymmetric Upside    - 6 Reflection Qs   - Mechanics        - Pre-Mortem (6mo)
+                │                   │                   │                   │
+                └───────────────────┴─────────────┬─────┴───────────────────┘
+                                                  ▼
+                                    Chief of Staff Council Synthesis
+                                    - Unified Strategic Verdict
+                                    - Multi-Capital Return Matrix
+                                    - Actionable Executive Directives
+```
+
+* **The Four Executive Minds (`app/executive/`)**:
+  1. **Investment Advisor (`investment_advisor.py`)**: Treats time, energy, and attention as scarce capital. Computes expected returns across the 7 capital dimensions, detects asymmetric upside, and highlights explicit opportunity costs (*"Spending 15h here delays Ocean milestone delivery by 2 weeks"*).
+  2. **Executive Coach (`coach.py`)**: Dedicated Socratic challenger. Diagnoses underlying intent, prevents vanity traps, protects against cognitive burnout, and evaluates the **6 Core Reflection Questions** during weekly reviews.
+  3. **Operations Manager (`operations_manager.py`)**: Pragmatic execution architect. Evaluates calendar feasibility, computes focus block requirements, and decomposes strategic directives into Notion sprints.
+  4. **Devil's Advocate (`devils_advocate.py`)**: Dedicated internal red team. Forces examination of disconfirming evidence, uncovers hidden fragility, and generates ruthless **6-month pre-mortem failure mode simulations** (*"Here's why this could be a terrible decision"*).
+* **Tier 1: Strategic Constitution (`app/core/constitution.py`)**: Stores enduring invariants only (Mission, 4 Pillars of Success, Decision Hierarchy, Market Value Principle, Guardrails). Strictly read-only for autonomous routines; changes require an explicit human ratification ceremony (`ratify_amendment`) with append-only audit logging.
+* **Tier 2: 7-Dimensional Capital Accounting Model (`app/core/capital.py`)**: Quantifies multi-capital state transitions:
+  $$\Delta \mathbf{C} = [\Delta\text{Technical}, \Delta\text{Financial}, \Delta\text{Social}, \Delta\text{Reputational}, \Delta\text{Knowledge}, \Delta\text{Execution}, \Delta\text{Health}]$$
+  Every logged activity and decision is treated as an investment transaction that modifies capital reserves and tracks 7-day velocity vectors.
+* **Tier 2: Strategic Portfolio Holdings (`app/core/portfolio.py`)**: Replaces linear trajectories with Berkshire-style portfolio positions (`Ocean`, `UMass MS`, `Career`, `Health`, `Network`) tracking target vs. actual % allocations, momentum, downside risks, and allocation drift alerts.
+* **Cognitive Energy & Fatigue Monitor (`app/motion/energy_monitor.py`)**: Monitors activity dynamics, consecutive high-intensity days, and session distributions to calculate `FatigueRiskScore` (0–100%), `FlowVsThrashRatio`, and `BurnoutRiskLevel` (`LOW`, `ELEVATED`, `HIGH`, `CRITICAL`) to recommend timely decompression buffers.
+* **Initiative Milestones & Critical Path Engine (`app/motion/milestones.py`)**: Constructs dependency Directed Acyclic Graphs (DAGs) across initiatives, computes the critical path determining completion timelines, and alerts on bottleneck milestones with negative velocity variance.
+* **Autonomous Executive Briefing Generator (`app/motion/executive_briefing.py`)**: Synthesizes alignment indices, velocity gauges, critical path statuses, top strategic bottlenecks, and one-click trajectory calibrations into an executive Sunday briefing.
+
+---
+
+### 💰 Part 2: Finances 2.0 — Pure Double-Entry Personal Finance OS
 
 Finances 2.0 transforms Ocean from an expense logger into a mathematically grounded **Financial Operating System**:
 
 ```
-                              ┌───────────────────────────┐
-                              │     💰 Finances 2.0 OS    │
-                              └─────────────┬─────────────┘
-                                            │
-   ┌───────────────────┬────────────────────┼────────────────────┬───────────────────┐
-   ▼                   ▼                    ▼                    ▼                   ▼
+                               ┌───────────────────────────┐
+                               │     💰 Finances 2.0 OS    │
+                               └─────────────┬─────────────┘
+                                             │
+    ┌───────────────────┬────────────────────┼────────────────────┬───────────────────┐
+    ▼                   ▼                    ▼                    ▼                   ▼
 ⚖️ DOUBLE-ENTRY CORE   🔮 DISCRETE FORECAST 🤝 DEBT SIMPLIFIER   🔍 QUERY & ADVISOR  📸 RECEIPT VISION
 • Zero stored balances • Day-by-day replay  • Greedy net matching• NL query engine    • 64-bit dHash
 • v_account_balances   • Fixed commitments  • Splitwise algorithm• Anomaly detection • Multi-signal guard
@@ -88,53 +168,23 @@ Finances 2.0 transforms Ocean from an expense logger into a mathematically groun
 ```
 
 * **Pure Double-Entry General Ledger (`app/finance/ledger.py`)**: Authoritative SQLite database (`data/ocean_finances.db`) with zero stored account balances. All balances are dynamically calculated on-demand via the SQL View `v_account_balances` ($\sum \text{Dr} - \sum \text{Cr}$). Enforces strict debit/credit parity ($\sum \text{Dr} == \sum \text{Cr}$), atomic transactions, deterministic 24-character SHA-256 idempotency gates, and audit-logged void reversals.
-* **Discrete Event-Driven Cash Flow Simulation (`app/finance/forecast_service.py`)**: Replaces static averages with a chronological event simulator replaying recurring subscriptions, graduate stipends on the 1st/15th, credit card statement due dates, and 60-day baseline variable burn. Calculates exact runway days until $0.00 and flags low cash crunch points.
+* **Discrete Event-Driven Cash Flow Simulation (`app/finance/forecast_service.py`)**: Replays recurring subscriptions, graduate stipends on the 1st/15th, credit card statement due dates, and 60-day baseline variable burn. Calculates exact runway days until $0.00 and flags low cash crunch points.
 * **Simplified Roommate Debt Engine (`app/finance/debt_engine.py`)**: Computes multi-party net balances ($N_i = \text{Paid} - \text{Owed}$) and executes a Splitwise-style greedy debtor-creditor matching algorithm that mathematically minimizes the number of settlement transactions.
-* **Merchant Normalization & Temporal Habit Memory (`app/finance/merchant_service.py`)**: Normalizes messy payment processor strings (`SQ *`, `TST *`, `AMZN MKTPLACE`, `WM SUPERCENTER`) to clean merchant entities with persistent category memory governed by exponential confidence decay ($e^{-\lambda \cdot \Delta t}$).
+* **Merchant Normalization & Temporal Habit Memory (`app/finance/merchant_service.py`)**: Normalizes messy payment processor strings (`SQ *`, `TST *`, `AMZN MKTPLACE`) with persistent category memory governed by exponential confidence decay ($e^{-\lambda \cdot \Delta t}$).
 * **Perceptual Image Hashing & Safe Human-in-the-Loop (`app/finance/receipt_service.py`)**: 64-bit difference hashing (dHash) prevents duplicate receipt logging across image compressions, paired with multi-signal confirmation guardrails for high outlays ($> \$150$), low OCR confidence ($< 85\%$), or arithmetic discrepancies.
 * **Dedicated Financial Query Layer (`app/finance/query_service.py`)**: Answers natural language and structured financial questions (*"How much did I spend at Costco this year?"*, *"Show expenses above $100"*, *"Explain my runway"*).
-* **Explainable Prioritized Proactive Advisory (`app/finance/advisory_service.py`)**: Generates severity-ranked financial insights (`CRITICAL` > `HIGH` > `MEDIUM` > `FYI`) with habit memory and statistical anomaly detection.
 
 ---
 
-### 🧭 Part B: Ocean Motion — Autonomous Strategic Mentorship (v1 → v3)
-
-Motion is a strategic mentor embedded inside Ocean. It operates under strict invariants: **Motion owns strategy, Ocean owns execution**. Motion reasons from structured models and never mutates Notion.
+### 🌊 Part 3: Ocean Core — Execution, Workflows & Knowledge Management
 
 ```
-                              ┌───────────────────────────┐
-                              │      🧭 Ocean Motion      │
-                              └─────────────┬─────────────┘
-                                            │
-   ┌───────────────────┬────────────────────┼────────────────────┬───────────────────┐
-   ▼                   ▼                    ▼                    ▼                   ▼
-📊 EVIDENCE & DRIFT    🔮 SCENARIO FORECAST ⚡ COGNITIVE ENERGY  🗺️ CRITICAL PATH    🏛️ SOCRATIC MENTOR
-• Auto ingestion      • "What-if" simulator• FatigueRiskScore   • Milestone DAG     • Pre-mortem dialogue
-• 3d/7d/14d synthesis • Timeline shifts    • Flow-vs-thrash ratio• Longest path      • Assumption inversion
-• Alignment Index %   • Historical velocity• Consecutive load   • Bottleneck alerts • Executive briefing
-• Multi-hop attribution• Capacity modeling • Burnout alerts     • Negative variance • Trajectory proposal
-```
-
-* **Automated Evidence Ingestion & Synthesis Engine (`app/motion/ingestion.py`, `app/motion/synthesis.py`)**: Asynchronously converts completed tasks, LeetCode practices, study logs, and daily logs into atomic evidence without manual daily triggers. Automatically aggregates across 3-day, 7-day, and 14-day sliding windows into grounded observations and confidence-scored conclusions (`LOW`, `MEDIUM`, `HIGH`).
-* **Strategic Drift & Trend Detection (`app/motion/drift_detector.py`)**: Compares real-world effort against declared Strategic Initiatives and Trajectory. Computes a **Strategic Alignment Index (0–100%)**, tracks velocity vectors, and flags neglected initiatives ($0\text{ hours}$ in $\ge 7\text{ days}$) or runaway secondary distractions ($>30\%$ time on unaligned items).
-* **Predictive Trajectory Forecaster & Scenario Simulator (`app/motion/forecaster.py`)**: Evaluates hypothetical time reallocations (e.g. `motion: scenario shift 5h from projects to leetcode`). Projects updated milestone completion dates, computes expected Strategic Alignment impacts, and calculates trade-off matrices.
-* **Cognitive Energy & Fatigue Monitor (`app/motion/energy_monitor.py`)**: Monitors activity dynamics, consecutive high-intensity days, and session distributions to calculate `FatigueRiskScore` (0–100%), `FlowVsThrashRatio`, and `BurnoutRiskLevel` (`LOW`, `ELEVATED`, `HIGH`, `CRITICAL`) to recommend timely decompression buffers.
-* **Initiative Milestones & Critical Path Engine (`app/motion/milestones.py`)**: Constructs dependency Directed Acyclic Graphs (DAGs) across initiatives, computes the critical path determining completion timelines, and alerts on bottleneck milestones with negative velocity variance.
-* **Socratic Mentorship & Pre-Mortem Dialogue (`app/motion/socratic.py`)**: Extracts unproven strategic assumptions and runs prospective hindsight failure simulations (*"Imagine it is 6 months from now and this failed. What went wrong?"*) to surface second-order risks.
-* **Autonomous Executive Briefing Generator (`app/motion/executive_briefing.py`)**: Synthesizes alignment indices, velocity gauges, critical path statuses, top strategic bottlenecks, and one-click trajectory calibrations into an executive Sunday briefing.
-* **Multi-Hop Causal Attribution ("Why Do I Believe This?") (`app/motion/attribution.py`)**: Deep graph traversal from recommendations down through conclusions, observations, and raw evidence items with clickable Notion page citations.
-
----
-
-### 🌊 Part C: Ocean Core — Execution, Workflows & Knowledge Management
-
-```
-                              ┌───────────────────────────┐
-                              │     🌊 Ocean Core v3.3    │
-                              └─────────────┬─────────────┘
-                                            │
-   ┌───────────────────┬────────────────────┼────────────────────┬───────────────────┐
-   ▼                   ▼                    ▼                    ▼                   ▼
+                               ┌───────────────────────────┐
+                               │     🌊 Ocean Core v4.0    │
+                               └─────────────┬─────────────┘
+                                             │
+    ┌───────────────────┬────────────────────┼────────────────────┬───────────────────┐
+    ▼                   ▼                    ▼                    ▼                   ▼
 📂 WORKSPACE EXPLORER  🔄 0ms ROLLBACK & TX 🧠 KNOWLEDGE GRAPH   💻 LEETCODE ENGINE  🏛️ GROUNDED STUDY
 • Hierarchy tree graph• Instant undo / revert• SQLite entity DB  • LeetHub GitHub hook• Clickable syllabus
 • Deep block QA       • Compound rerouting • Lifecycle states   • NeetCode 150/250  • 3-way DB sync
@@ -145,16 +195,12 @@ Motion is a strategic mentor embedded inside Ocean. It operates under strict inv
 * **Dynamic Workspace Hierarchy & Folder Explorer (`app/workspace_service.py`)**: Crawls and caches the entire Notion workspace tree without hardcoded IDs. Resolves live breadcrumb paths (e.g. `Home > Notes > Subpage`), explores container folders (*"what's in my notes?"*), and provides non-destructive page archival guidance.
 * **Deep Document Inspection & Grounded Block QA (`app/workspace_service.py`)**: Recursively extracts child blocks (paragraphs, bullet lists, tables, numbered items, and to-dos) from any standalone Notion document to synthesize detailed, grounded answers with exact line items and figures.
 * **Autonomous Rollback & Transaction Recovery (`app/rollback_service.py`)**: Tracks atomic workspace mutations with instant 0ms fast-path undo (*"undo"*, *"revert"*, *"cancel last action"*). Supports compound corrective rerouting (e.g. *"no, delete those two tasks and put it in reading list"*).
-* **Compound Intent Multi-Step Execution (`app/compound_service.py`)**: Executes multi-action commands in a single message (e.g. *"archive all Read & Annotate tasks, set X to high priority, and move these books to reading list"*) via sequential atomic dispatch with a collated status report.
 * **3-Tier Entity Resolution & Disambiguation Menus (`app/matcher.py`)**: RapidFuzz lexical matching $\rightarrow$ SentenceTransformer MiniLM semantic embeddings $\rightarrow$ interactive numbered disambiguation menus (1, 2, 3) with stateful conversational memory.
 * **Persistent Knowledge Graph & Memory Governance (`app/graph_memory_service.py`)**: SQLite-backed entity-relation graph (`data/ocean_graph.db`) with node lifecycle management (`ACTIVE`, `SUPERSEDED`, `COMPLETED`, `DEPRECATED`), conversational memory commands (*"forget"*, *"update memory"*, *"inspect memory"*), and automatic Notion graph sync.
-* **Dynamic Notion Schema Introspection & Polymorphic Adapters (`app/notion_schema_engine.py`)**: Self-discovering database property engine supporting Title, RichText, Select, MultiSelect, Status, Date, Checkbox, Number, URL, Email, and Phone adapters without brittle hardcoded schemas.
 * **Intelligent LeetCode Engine with NeetCode 150/250 (`app/leetcode_service.py`)**: Automatically reviews solutions from GitHub LeetHub webhook pushes (`POST /webhook/github`), queries the LeetCode GraphQL API, classifies into NeetCode 150/250 tracks across 18 algorithmic categories, generates $O(N)$ complexity breakdowns and edge-case interview challenges, and manages spaced repetition.
 * **Curriculum Compiler & Grounding Engine (`app/learning_service.py`)**: Generates structured study plans with embedded clickable paper, documentation, and video links, synchronizing `Subjects`, `Resources`, and `Tasks Tracker` with a visual `% Completed` progress bar.
-* **Sunday Evening Life, Study & Financial Velocity Digest (`app/weekly_digest_service.py`)**: Tracks 7-day velocity, tasks completed vs carried over, financial spending overview, roadmaps advanced, and LeetCode problems solved. Synthesizes a momentum score (0-100), logs a formatted Notion review page, and dispatches an executive digest to WhatsApp and Telegram.
 * **1-Tap URL "Drop & Digest" (`app/url_digest_service.py`)**: Send any link (ArXiv paper, GitHub repo, Substack article, blog post, or YouTube video) with zero prompt to extract core essence, practical implications, and auto-log to Notion with domain tags.
-* **Multimodal Vision & Whiteboard Capture (`app/media_service.py`)**: Ingests photos of whiteboard architecture diagrams, handwritten notes, code screenshots, receipts, or official documents directly in WhatsApp and Telegram, routing them to Daily Logs, Financial Ledger, or Tasks.
-* **Substack Drafts, Ramblings & Daily Reflections (`app/module_handlers.py`)**: Formats long-form thoughts into Substack-ready drafts with core thesis extraction, captures unformatted reflections, and logs daily check-ins.
+* **Multimodal Vision & Whiteboard Capture (`app/media_service.py`)**: Ingests photos of whiteboard architecture diagrams, handwritten notes, code screenshots, receipts, or official documents directly in WhatsApp and Telegram.
 * **Proactive WhatsApp & Telegram Outbound Engine (`app/notifier.py`, `app/whatsapp_client.py`)**: Dispatches outbound task reminders and velocity digests. Outside Meta's 24-hour service window, Ocean automatically falls back to an approved `ocean_notification` **Utility Template** for $0.
 
 ---
@@ -167,9 +213,58 @@ notion-assistant/
 │   ├── main.py                   # FastAPI application entrypoint & webhook router
 │   ├── dispatcher.py             # Unified message & module action dispatcher
 │   ├── parsers.py                # 2-stage Gemini intent classifier & schema parsers
-│   ├── schemas.py                # Pydantic schemas for structured LLM validation
+│   ├── schemas.py                # Pydantic schemas for structured validation
 │   ├── module_handlers.py        # Polymorphic module execution handlers
-│   ├── finance_service.py        # Unified financial orchestrator & backward-compatible facade
+│   ├── core/                     # 🏛️ Core Platform Primitives & Invariants
+│   │   ├── __init__.py           # Core exports
+│   │   ├── constitution.py       # Tier 1 Strategic Constitution & Ratification Engine
+│   │   ├── capital.py            # 7-Dimensional Multi-Capital Accounting & Ledger Engine
+│   │   ├── portfolio.py          # Tier 2 Strategic Portfolio Engine & Allocation Drift
+│   │   ├── event_bus.py          # Asynchronous Event Bus & Subscription Runtime
+│   │   ├── state_store.py        # Thread-safe SQLite Persistent State Store
+│   │   ├── pipeline.py           # Invariant validation pipelines
+│   │   └── logging.py            # Structured JSON logger & context propagation
+│   ├── executive/                # 👔 Four-Mind Executive Staff Suite
+│   │   ├── __init__.py           # Executive Staff exports
+│   │   ├── chief_of_staff.py     # Chief of Staff Orchestrator & Deliberation Engine
+│   │   ├── investment_advisor.py # Capital Allocation & Opportunity Cost Analyzer
+│   │   ├── coach.py              # Socratic Inquiry, Accountability & 6 Reflection Qs
+│   │   ├── operations_manager.py # Execution Mechanics, Sprints & Focus Block Scheduling
+│   │   ├── devils_advocate.py    # Dedicated Red Team Pre-Mortem Failure Analyzer
+│   │   └── council.py            # Executive Council Deliberation Model & Formatter
+│   ├── finance/                  # 💰 Finances 2.0 Double-Entry Core Subsystem
+│   │   ├── __init__.py           # Package exports & public API
+│   │   ├── models.py             # Double-entry, posting, forecast & advisory schemas
+│   │   ├── ledger.py             # SQLite double-entry engine, dynamic views & migration runner
+│   │   ├── merchant_service.py   # Merchant normalizer & alias memory with decay
+│   │   ├── credit_service.py     # Credit card lifecycle & utilization alerts
+│   │   ├── budget_service.py     # Category envelope budgeting & daily burn pacing
+│   │   ├── forecast_service.py   # Discrete event timeline simulator & runway forecaster
+│   │   ├── debt_engine.py        # Splitwise-style greedy roommate settlement engine
+│   │   ├── receipt_service.py    # 64-bit dHash perceptual hashing & confirmation heuristics
+│   │   ├── query_service.py      # Dedicated natural language financial query engine
+│   │   └── advisory_service.py   # Explainable prioritized proactive financial advisor
+│   ├── motion/                   # 🧭 Strategic Mentorship & Ingress Subsystem
+│   │   ├── __init__.py           # Subsystem initialization & package exports
+│   │   ├── router.py             # Persona router (@motion vs @council vs execution)
+│   │   ├── api.py                # Strategic REST API router (/motion/*)
+│   │   ├── spec.py               # Core persona specifications & invariants
+│   │   ├── schemas.py            # Motion Pydantic data models & state structures
+│   │   ├── storage.py            # Atomic JSON persistence & transaction manager
+│   │   ├── strategic_model.py    # Strategic Model service (Identity, Portfolio, Initiatives)
+│   │   ├── ingestion.py          # Automated background evidence ingestion engine
+│   │   ├── synthesis.py          # Multi-window observation & hypothesis engine
+│   │   ├── drift_detector.py     # Strategic drift & alignment index detector
+│   │   ├── forecaster.py         # Predictive trajectory forecaster & scenario simulator
+│   │   ├── energy_monitor.py     # Cognitive energy, fatigue & sustainability monitor
+│   │   ├── milestones.py         # Initiative milestones & critical path DAG engine
+│   │   ├── socratic.py           # Socratic mentorship & pre-mortem dialogue
+│   │   ├── executive_briefing.py # Autonomous executive Sunday briefing generator
+│   │   ├── attribution.py        # Multi-hop causal attribution engine ("Why do I believe this?")
+│   │   ├── accountability.py     # Decision journal & human override monitor
+│   │   ├── mentorship_service.py # Strategic consultation coordinator
+│   │   ├── retrieval.py          # Semantic strategic context retriever
+│   │   └── permissions.py        # Tool permission enforcer (read-only strategy)
 │   ├── workspace_service.py      # Dynamic hierarchy crawler & deep block QA
 │   ├── rollback_service.py       # Autonomous transaction rollback & correction
 │   ├── compound_service.py       # Multi-step compound intent execution engine
@@ -181,7 +276,7 @@ notion-assistant/
 │   ├── leetcode_service.py       # LeetCode GraphQL, NeetCode & code review engine
 │   ├── neetcode_data.py          # NeetCode 150/250 problem catalog & category mappings
 │   ├── learning_service.py       # Grounded curriculum compiler & syllabus generator
-│   ├── weekly_digest_service.py  # Weekly life, study & financial velocity review pipeline
+│   ├── weekly_digest_service.py  # Weekly velocity review pipeline
 │   ├── search_service.py         # Second-brain workspace search & retrieval
 │   ├── url_digest_service.py     # 1-tap URL scraper & synthesis engine
 │   ├── media_service.py          # Multimodal Gemini Vision photo & receipt pipeline
@@ -192,59 +287,23 @@ notion-assistant/
 │   ├── telegram_client.py        # Telegram Bot API client
 │   ├── notifier.py               # Dual-channel notification broadcaster
 │   ├── ai.py                     # Google Gemini AI client factory & structured output
-│   ├── config.py                 # Fail-fast environment configuration
-│   ├── finance/                  # 💰 Finances 2.0 Double-Entry Core Subsystem
-│   │   ├── __init__.py           # Package exports & public API
-│   │   ├── models.py             # Double-entry, posting, forecast & advisory Pydantic schemas
-│   │   ├── ledger.py             # SQLite double-entry engine, dynamic views & migration runner
-│   │   ├── merchant_service.py   # Merchant normalizer & alias memory with exponential decay
-│   │   ├── credit_service.py     # Credit card lifecycle, utilization % & threshold alerts
-│   │   ├── budget_service.py     # Category envelope budgeting & daily burn pacing
-│   │   ├── forecast_service.py   # Discrete event timeline simulator & runway forecaster
-│   │   ├── debt_engine.py        # Splitwise-style greedy roommate settlement engine
-│   │   ├── receipt_service.py    # 64-bit dHash perceptual hashing & confirmation heuristics
-│   │   ├── query_service.py      # Dedicated natural language financial query engine
-│   │   ├── advisory_service.py   # Explainable prioritized proactive financial advisor
-│   │   └── sync_service.py       # Asynchronous one-way Notion rollup synchronization
-│   └── motion/                   # 🧭 Ocean Motion Strategic Mentorship Subsystem (v1 → v3)
-│       ├── __init__.py           # Subsystem initialization & package exports
-│       ├── router.py             # Persona router (@motion vs execution)
-│       ├── api.py                # Motion REST API router (/motion/*)
-│       ├── spec.py               # Core persona specifications & invariants
-│       ├── schemas.py            # Motion Pydantic data models & state structures
-│       ├── storage.py            # Atomic JSON persistence & transaction manager
-│       ├── strategic_model.py    # Strategic Model service (Identity, Trajectory, Initiatives)
-│       ├── ingestion.py          # Automated background evidence ingestion engine
-│       ├── synthesis.py          # Multi-window observation & hypothesis engine
-│       ├── drift_detector.py     # Strategic drift & alignment index detector
-│       ├── forecaster.py         # Predictive trajectory forecaster & scenario simulator
-│       ├── energy_monitor.py     # Cognitive energy, fatigue & sustainability monitor
-│       ├── milestones.py         # Initiative milestones & critical path DAG engine
-│       ├── socratic.py           # Socratic mentorship & pre-mortem dialogue
-│       ├── executive_briefing.py # Autonomous executive Sunday briefing generator
-│       ├── attribution.py        # Multi-hop causal attribution engine ("Why do I believe this?")
-│       ├── accountability.py     # Decision journal & human override monitor
-│       ├── mentorship_service.py # Strategic consultation coordinator
-│       ├── retrieval.py          # Semantic strategic context retriever
-│       └── permissions.py        # Tool permission enforcer (read-only strategy)
+│   └── config.py                 # Fail-fast environment configuration
 ├── cron/
 │   ├── check_reminders.py        # Morning deadline check & task digest
 │   ├── cleanup_leetcode.py       # Spaced repetition practice status cleaner
 │   ├── find_duplicates.py        # Hybrid fuzzy duplicate audit & cleanup reporter
 │   └── weekly_digest.py          # Automated Sunday velocity digest runner
-├── scripts/
-│   ├── audit_database_ids.py     # Notion database ID auditor & validator
-│   ├── populate_cs_papers.py     # Canonical CS research papers seeder
-│   └── subscribe_waba.py         # WhatsApp Business Account webhook subscriber
 ├── docs/
-│   ├── ocean_motion_spec.md      # Ocean Motion v1 foundation specification
+│   ├── ocean_motion_spec.md      # Ocean Motion foundation specification
 │   ├── motion_v2_spec.md         # Motion v2 automated evidence & drift specification
 │   └── motion_v3_spec.md         # Motion v3 predictive trajectory & Socratic spec
-├── tests/                        # Comprehensive test suite (315 unit, integration & invariant tests)
-├── .github/workflows/
-│   ├── ci.yml                    # Automated GitHub Actions test runner
-│   ├── reminders.yml             # Scheduled daily morning reminder cron
-│   └── keep_alive.yml            # Web service keep-alive pinger
+├── tests/                        # Comprehensive test suite (344 unit, integration & invariant tests)
+│   ├── test_constitution.py      # Tier 1 Constitution immutable invariant tests
+│   ├── test_capital.py           # 7-Dimensional Capital Accounting ledger tests
+│   ├── test_portfolio.py         # Strategic Portfolio & Allocation Drift tests
+│   ├── test_executive_staff.py   # Chief of Staff Council & 4 Minds tests
+│   ├── test_finance_v2.py        # Double-entry accounting & forecasting tests
+│   └── test_motion.py            # Motion strategic mentorship integration tests
 ├── requirements.txt              # Production Python dependencies
 ├── pyproject.toml                # Build system & pytest configuration
 └── Procfile                      # Web process definition
@@ -254,7 +313,15 @@ notion-assistant/
 
 ## 💬 Conversational Syntax & Examples
 
-### 1. Finances 2.0 (Double-Entry Core & Proactive Advisory)
+### 1. Executive Staff Council & Strategic Operations
+* `"council Should I join Professor X's Distributed Systems Lab for a semester project?"` $\rightarrow$ Convenes Chief of Staff, Investment Advisor (capital ROI), Devil's Advocate (pre-mortem failure modes), Coach (intent), and Operations Manager (focus blocks).
+* `"constitution"` $\rightarrow$ Inspects Tier 1 immutable Strategic Constitution, 4 Pillars of Success, and Decision Hierarchy.
+* `"portfolio"` $\rightarrow$ Displays Strategic Portfolio holdings, target vs. actual % allocations, and risk profiles.
+* `"capital"` $\rightarrow$ Shows current 7-Dimensional Capital Reserves and 7-day velocity vector ($\Delta\text{Technical}$, $\Delta\text{Social}$, etc.).
+* `"pre-mortem MSCS Thesis"` $\rightarrow$ Runs prospective hindsight failure simulations (*"Imagine it is 6 months from now and this failed. What went wrong?"*).
+* `"briefing"` $\rightarrow$ Generates autonomous Sunday Executive Briefing evaluating the 6 Core Constitutional Questions.
+
+### 2. Finances 2.0 (Double-Entry Core & Proactive Advisory)
 * `"spent $45 at Stop & Shop on groceries using Chase"` $\rightarrow$ Posts balanced double-entry transaction.
 * `"dinner was $90 with Rehan and Alex, I paid with Discover"` $\rightarrow$ Automatically splits 3-ways, debts Alex and Rehan, and records payment.
 * `"Rehan paid me back $30"` $\rightarrow$ Clears roommate receivable and credits Checking.
@@ -264,43 +331,35 @@ notion-assistant/
 * `"Why is my runway shorter?"` / `"Explain my runway"` $\rightarrow$ Step-by-step cash flow trajectory explanation.
 * Snap a receipt photo $\rightarrow$ OCR extraction, 64-bit dHash deduplication, and automated posting.
 
-### 2. Fast-Paths & Tasks
+### 3. Fast-Paths & Tasks
 * `"today"` $\rightarrow$ Instant listing of today's tasks (0ms LLM latency).
 * `"Add high priority task: Submit CICS scholarship app due Friday #Schoolwork"`
 * `"What are my high priority tasks?"` followed by `"others?"` $\rightarrow$ Paginated pending tasks.
 * `"Mark Berkshire Dining done"` $\rightarrow$ Completes task and returns direct Notion URL.
 * `"Postpone all UMass tasks by 3 days"` $\rightarrow$ Batch due date adjustment.
 
-### 3. Autonomous Rollback & Compound Corrections
+### 4. Autonomous Rollback & Compound Corrections
 * `"undo"` / `"revert"` / `"cancel last action"` $\rightarrow$ Instantly reverts last mutation (0ms LLM latency).
 * `"no, delete those two tasks and put it in reading list"` $\rightarrow$ Deletes created tasks and reroutes items to Reading List in a single atomic transaction.
 * `"archive all Read & Annotate tasks, set X to high priority, and move these books to reading list"` $\rightarrow$ Multi-step compound execution.
 
-### 4. Dynamic Folder Explorer & Block QA
+### 5. Dynamic Folder Explorer & Block QA
 * `"What's in my notes folder?"` $\rightarrow$ Lists child pages with breadcrumb paths and URLs.
 * `"What's in that year one budget?"` $\rightarrow$ Deeply extracts block contents and synthesizes exact line items.
 * `"Send finances to archive"` $\rightarrow$ Non-destructive archival guidance.
 
-### 5. Memory Governance & Knowledge Graph
+### 6. Memory Governance & Knowledge Graph
 * `"Forget grad school application notes"` $\rightarrow$ Soft-deletes matching knowledge graph entities.
 * `"Update memory: I started my MSCS at UMass"` $\rightarrow$ Supersedes outdated nodes and creates active records.
 * `"What do you remember about UMass?"` $\rightarrow$ Displays active entities and relationships.
 
-### 6. Learning, Research & URLs
+### 7. Learning, Research & URLs
 * `"Build study plan for Mixture of Experts architecture"` $\rightarrow$ Compiles complete syllabus with clickable papers and synchronizes Notion databases.
 * Send `https://arxiv.org/abs/2401.xxxxx` $\rightarrow$ Instant "Drop & Digest" summary and domain tagging.
 
-### 7. LeetCode & Code Review
+### 8. LeetCode & Code Review
 * Push solution via LeetHub $\rightarrow$ Automatic review, NeetCode classification, complexity analysis, and spaced repetition scheduling.
 * `"Review LeetCode #206 Reverse Linked List"` $\rightarrow$ On-demand review and challenge question generation.
-
-### 8. Strategic Mentorship (Motion)
-* `"@motion evaluate my trajectory"` $\rightarrow$ Deep strategic assessment.
-* `"motion: scenario shift 5h from projects to leetcode"` $\rightarrow$ Predictive trajectory simulation with milestone impacts.
-* `"motion: energy"` $\rightarrow$ Cognitive load and fatigue assessment.
-* `"motion: critical-path"` $\rightarrow$ Milestone dependency graph and blocker alerts.
-* `"motion: pre-mortem MSCS thesis"` $\rightarrow$ Socratic assumption inversion and failure simulation.
-* `"motion: briefing"` $\rightarrow$ Autonomous executive weekly briefing.
 
 ---
 
@@ -368,7 +427,7 @@ uvicorn app.main:app --reload --port 8000
 
 ### 4. Run Test Suite
 ```bash
-# Run unit, integration & financial invariant tests (315 tests)
+# Run all unit, integration, invariant, and executive staff tests (344 tests)
 pytest -v
 ```
 
@@ -379,7 +438,7 @@ pytest -v
 Trigger any maintenance pipeline locally:
 
 ```bash
-# Run Sunday evening Life, Study & Financial Velocity digest
+# Run Sunday evening Executive Velocity digest
 python cron/weekly_digest.py
 
 # Run morning deadline check & task reminder
@@ -406,7 +465,7 @@ python scripts/audit_database_ids.py
 | **Compute / API Server** | Render Web Service | Free Instance Tier | **$0.00** |
 | **Intelligence** | Google AI Studio (Gemini 2.5 / 3.5) | Free Tier (1M TPM / 15 RPM) | **$0.00** |
 | **Database & Second Brain** | Notion Official API | Free Integration Tier | **$0.00** |
-| **Accounting, Knowledge Graph & Motion** | Local SQLite & JSON Stores | Embedded on-disk ACID databases | **$0.00** |
+| **Accounting, Graph & Executive State** | Local SQLite & JSON Stores | Embedded on-disk ACID databases | **$0.00** |
 | **Proactive Cron Jobs** | GitHub Actions | 2,000 free workflow minutes/month | **$0.00** |
 | **Total** | | | **$0.00 / month** |
 

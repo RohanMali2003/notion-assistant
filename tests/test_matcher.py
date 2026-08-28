@@ -21,22 +21,28 @@ def test_rapidfuzz_tier1_match():
 
 
 def test_minilm_semantic_tier2_match():
-    if entity_resolver._get_embedding_model() is None:
-        pytest.skip("SentenceTransformer model is not available in current environment")
+    import numpy as np
+    from unittest.mock import MagicMock, patch
 
-    candidates = [
-        {"title": "Pay Berkshire Dining Hall bill"},
-        {"title": "Submit CICS scholarship app"},
-        {"title": "Year 1 Budget Plan"},
+    mock_model = MagicMock()
+    mock_model.encode.side_effect = [
+        np.array([[0.95, 0.0], [0.1, 0.9], [0.0, 1.0]]),  # candidate_titles
+        np.array([1.0, 0.0]),  # query_clean
     ]
-    # "cafeteria bill" has zero word overlap with "Pay Berkshire Dining Hall bill"
-    matched, tier, score = entity_resolver.resolve_entity(
-        query="pay cafeteria bill",
-        candidates=candidates,
-    )
-    assert matched is not None
-    assert matched["title"] == "Pay Berkshire Dining Hall bill"
-    assert tier in ("exact_or_rapidfuzz", "minilm_embedding")
+
+    with patch.object(entity_resolver, "_get_embedding_model", return_value=mock_model):
+        candidates = [
+            {"title": "Pay Berkshire Dining Hall bill"},
+            {"title": "Submit CICS scholarship app"},
+            {"title": "Year 1 Budget Plan"},
+        ]
+        matched, tier, score = entity_resolver.resolve_entity(
+            query="pay cafeteria bill",
+            candidates=candidates,
+        )
+        assert matched is not None
+        assert matched["title"] == "Pay Berkshire Dining Hall bill"
+        assert tier in ("exact_or_rapidfuzz", "minilm_embedding")
 
 
 

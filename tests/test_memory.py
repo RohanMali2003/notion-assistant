@@ -7,7 +7,8 @@ from unittest.mock import MagicMock, patch, AsyncMock
 
 def test_conversation_memory_sliding_window():
     mem = ConversationMemory(max_history=4, ttl_seconds=300)
-    sender = "1234567890"
+    sender = "test_sliding_window_user_unique"
+    mem.clear(sender)
 
     mem.add_user_message(sender, "Message 1")
     mem.add_assistant_message(sender, "Reply 1")

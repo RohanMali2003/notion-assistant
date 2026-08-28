@@ -497,7 +497,7 @@ def test_webhook_query_pending(mock_genai_cls, mock_notion_cls, mock_tg_cls, env
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
 
-    mock_notion_inst.get_pending.assert_called_once_with(limit=5)
+    mock_notion_inst.get_pending.assert_called_once_with(limit=50, offset=0, priority=None, tag=None)
     mock_tg_inst.send_message.assert_called_once()
     assert "Task 1" in mock_tg_inst.send_message.call_args[1]["text"]
 

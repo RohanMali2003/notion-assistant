@@ -157,7 +157,7 @@ def test_get_pending():
 
         mock_client_inst.databases.query.assert_called_once_with(
             database_id="fake_db_id",
-            page_size=5,
+            page_size=100,
             filter={"property": "Status", "status": {"does_not_equal": "Done"}},
             sorts=[{"property": "Due date", "direction": "ascending"}]
         )

@@ -38,7 +38,7 @@ class SQLiteStateStore:
         self.max_history = max_history
         self.max_mutations = max_mutations
         self.default_menu_ttl_seconds = default_menu_ttl_seconds
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
 
         os.makedirs(os.path.dirname(self.db_path), exist_ok=True)
         self._init_db()
@@ -46,11 +46,9 @@ class SQLiteStateStore:
     @contextmanager
     def _get_connection(self):
         """Yield an SQLite connection with WAL mode and row factory."""
-        conn = sqlite3.connect(self.db_path, timeout=10.0)
+        conn = sqlite3.connect(self.db_path, timeout=30.0)
         conn.row_factory = sqlite3.Row
         try:
-            conn.execute("PRAGMA journal_mode=WAL;")
-            conn.execute("PRAGMA synchronous=NORMAL;")
             yield conn
             conn.commit()
         except Exception:
@@ -61,7 +59,11 @@ class SQLiteStateStore:
 
     def _init_db(self) -> None:
         """Create tables and indexes if they do not exist."""
-        with self._get_connection() as conn:
+        conn = sqlite3.connect(self.db_path, timeout=30.0)
+        conn.row_factory = sqlite3.Row
+        try:
+            conn.execute("PRAGMA journal_mode=WAL;")
+            conn.execute("PRAGMA synchronous=NORMAL;")
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS conversation_sessions (
@@ -122,6 +124,9 @@ class SQLiteStateStore:
                     ON idempotency_records(expires_at);
                 """
             )
+            conn.commit()
+        finally:
+            conn.close()
 
     # -------------------------------------------------------------------------
     # Conversation Sessions & Messages
@@ -230,7 +235,7 @@ class SQLiteStateStore:
                 LIMIT ?
             )
             """,
-            (sender_id, sender_id, self.max_history * 2),
+            (sender_id, sender_id, self.max_history),
         )
 
     # -------------------------------------------------------------------------

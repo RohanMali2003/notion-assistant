@@ -670,9 +670,8 @@ class FinancesHandler(BaseModuleHandler):
         from app.schemas import FinanceActionAnalysis
 
         analysis = parsed_result if isinstance(parsed_result, FinanceActionAnalysis) else FinanceActionAnalysis(item_or_merchant=text)
-        action_fn = _get_app_main_fn("execute_finance_action", execute_finance_action)
         res = await run_in_threadpool(
-            action_fn,
+            execute_finance_action,
             analysis=analysis,
             notion_client=notion_client,
             user_id=sender_id,
