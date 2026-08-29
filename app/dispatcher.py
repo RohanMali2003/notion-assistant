@@ -31,7 +31,21 @@ async def process_incoming_text_message(
 
     Routes conversation directly through Ocean v0 ConversationEngine.
     """
-    # 1. Fast-Path: 1-Tap URL Ingestion
+    # 1. Fast-Path: @help and Capabilities Guide
+    clean_lower = text.strip().lower()
+    if clean_lower in ("@help", "help", "/help", "help me", "what can you do?", "what can you do", "capabilities", "guide"):
+        from app.help_service import get_help_guide
+        help_text = get_help_guide(for_whatsapp=bool(to_phone))
+        send_notification(
+            help_text,
+            to_phone=to_phone,
+            chat_id=chat_id,
+            whatsapp_client=whatsapp_client,
+            telegram_client=telegram_client,
+        )
+        return help_text
+
+    # 2. Fast-Path: 1-Tap URL Ingestion
     if is_url_dominant_message(text):
         urls = extract_urls(text)
         if urls:
