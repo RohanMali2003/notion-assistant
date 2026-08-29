@@ -233,6 +233,22 @@ def test_analyze_user_text_two_stage_mind(mock_stage1, mock_mind_stage2):
 
 
 @patch("app.main.parse_tasks_stage2")
+def test_analyze_user_text_two_stage_explicit_tasks_tag(mock_tasks_stage2):
+    mock_tasks_stage2.return_value = TaskAnalysis(intent="CREATE_TASK", title="submit report")
+    module, parsed = analyze_user_text_two_stage("@tasks submit report")
+    assert module == "TASKS"
+    mock_tasks_stage2.assert_called_once_with("submit report")
+
+
+@patch("app.main.parse_mind_stage2")
+def test_analyze_user_text_two_stage_explicit_notes_tag(mock_mind_stage2):
+    mock_mind_stage2.return_value = MindEntry(entry_type="DRAFT_SUBSTACK", title="UMass Playbook")
+    module, parsed = analyze_user_text_two_stage("@notes UMass Playbook")
+    assert module == "MIND"
+    mock_mind_stage2.assert_called_once_with("UMass Playbook")
+
+
+@patch("app.main.parse_tasks_stage2")
 def test_analyze_user_text_with_gemini_legacy(mock_tasks_stage2):
     mock_tasks_stage2.return_value = TaskAnalysis(intent="CREATE_TASK", title="legacy test")
     res = analyze_user_text_with_gemini("legacy test")

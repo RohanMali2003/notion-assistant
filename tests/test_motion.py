@@ -372,6 +372,8 @@ def test_persona_router_detection_and_clean_query(motion_services):
     assert router.is_motion_invoked("motion: evaluate my trajectory") is True
     assert router.is_motion_invoked("/motion review initiatives") is True
     assert router.is_motion_invoked("ask motion for advice") is True
+    assert router.is_motion_invoked("@council Should I accept the dining job?") is True
+    assert router.is_motion_invoked("council Should I take 20 hours?") is True
 
     # Negative triggers (regular Ocean tasks)
     assert router.is_motion_invoked("create task buy milk") is False
@@ -384,6 +386,9 @@ def test_persona_router_detection_and_clean_query(motion_services):
 
     clean_colon = router.extract_motion_query("motion: evaluate my current momentum")
     assert clean_colon == "evaluate my current momentum"
+
+    clean_council = router.extract_motion_query("@council Should I do 10h vs 20h?")
+    assert clean_council.startswith("council Should I do 10h vs 20h?")
 
 
 # =========================================================

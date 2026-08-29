@@ -551,7 +551,7 @@ class MindHandler(BaseModuleHandler):
             mind_url = f"https://www.notion.so/{clean_id}"
 
         if entry_sub_intent == "DRAFT_SUBSTACK":
-            reply_text = f"✍️ *Substack Draft Created (Idea):* *{entry_title}*"
+            reply_text = f"✍️ *Notes & Substack Draft Created (Idea):* *{entry_title}*"
         elif entry_sub_intent == "RAMBLING":
             reply_text = f"💭 *Rambling Recorded:* *{entry_title}*"
         else:

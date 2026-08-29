@@ -6,6 +6,7 @@ Orchestrates multi-stage Gemini processing:
 """
 
 import logging
+import re
 from typing import Any, Optional, Tuple, Union
 
 from app.ai import generate_structured
@@ -452,7 +453,43 @@ def parse_executive_stage2(text: str, context: Optional[str] = None) -> AmbientT
 
 # ==========================================
 # --- Two-Stage Pipeline Orchestration ---
-# ==========================================
+# Tag / command prefix mapping for explicit tool & persona calling
+EXPLICIT_TAG_MODULE_MAP = {
+    "@tasks": "TASKS",
+    "@task": "TASKS",
+    "/tasks": "TASKS",
+    "/task": "TASKS",
+    "@task_action": "TASK_ACTION",
+    "@action": "TASK_ACTION",
+    "@batch": "BATCH_TASK_ACTION",
+    "@doc": "DOCUMENT_APPEND",
+    "@append": "DOCUMENT_APPEND",
+    "@notes": "MIND",
+    "@note": "MIND",
+    "@mind": "MIND",
+    "@substack": "MIND",
+    "@memory": "MEMORY_CONTROL",
+    "@graph": "MEMORY_CONTROL",
+    "@learning": "LEARNING",
+    "@learn": "LEARNING",
+    "@leetcode": "LEETCODE",
+    "@lc": "LEETCODE",
+    "@search": "SEARCH",
+    "@ask": "SEARCH",
+    "@rollback": "ROLLBACK",
+    "@undo": "ROLLBACK",
+    "@revert": "ROLLBACK",
+    "@compound": "COMPOUND",
+    "@finances": "FINANCES",
+    "@finance": "FINANCES",
+    "@executive": "EXECUTIVE",
+    "@crm": "EXECUTIVE",
+    "@agenda": "EXECUTIVE",
+    "@digest": "DIGEST",
+    "@motion": "MOTION",
+    "@council": "MOTION",
+}
+
 
 def analyze_user_text_two_stage(
     text: str,
@@ -463,9 +500,18 @@ def analyze_user_text_two_stage(
     app_main = sys.modules.get("app.main")
     classify_fn = getattr(app_main, "classify_module_stage1", classify_module_stage1) if app_main else classify_module_stage1
 
-    stage1_res = classify_fn(text, context=context) if context else classify_fn(text)
-    module = stage1_res.module
-    raw_text = stage1_res.raw_text or text
+    # Check for explicit @tag or /tag prefix override
+    stripped_text = text.strip()
+    first_word = stripped_text.split()[0].lower() if stripped_text else ""
+    explicit_module = EXPLICIT_TAG_MODULE_MAP.get(first_word)
+
+    if explicit_module:
+        module = explicit_module
+        raw_text = re.sub(r"^(@[a-zA-Z_]+|/[a-zA-Z_]+)\s*[:,-]?\s*", "", stripped_text).strip() or text
+    else:
+        stage1_res = classify_fn(text, context=context) if context else classify_fn(text)
+        module = stage1_res.module
+        raw_text = stage1_res.raw_text or text
 
     # Anti-rambling guardrail: Short ambiguous queries (<= 4 words) ending with '?' or conversational follow-ups
     text_lower = text.strip().lower()

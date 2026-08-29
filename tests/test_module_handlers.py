@@ -136,6 +136,14 @@ async def test_query_pending_pagination_followup():
 
     analysis = TaskAnalysis(intent="QUERY_PENDING", is_followup=True)
 
+    from app.memory import conversation_memory
+    conversation_memory.update_query_state(
+        "test_user_tasks_pagination",
+        last_offset=0,
+        last_module="TASKS",
+        last_intent="QUERY_PENDING",
+    )
+
     reply = await handler_registry.execute(
         module="TASKS",
         parsed_result=analysis,

@@ -35,13 +35,17 @@ class PersonaRouter:
         self.mentorship = mentorship_service or motion_mentorship_service
 
     def is_motion_invoked(self, text: str) -> bool:
-        """Check if message explicitly invokes the Motion persona."""
+        """Check if message explicitly invokes the Motion or Council persona."""
         if not text:
             return False
         clean = text.strip().lower()
 
-        # Explicit tag/mention triggers
+        # Explicit tag/mention triggers for Motion
         if "@motion" in clean or clean.startswith("motion:") or clean.startswith("motion,") or clean.startswith("/motion"):
+            return True
+
+        # Explicit tag/mention triggers for Council
+        if "@council" in clean or clean.startswith("council:") or clean.startswith("council,") or clean.startswith("/council") or clean.startswith("council "):
             return True
 
         # Explicit strategic keywords
@@ -51,8 +55,13 @@ class PersonaRouter:
         return False
 
     def extract_motion_query(self, text: str) -> str:
-        """Strip @motion tag / prefix to obtain the clean user inquiry."""
+        """Strip @motion / @council tag / prefix to obtain the clean user inquiry."""
         clean = text.strip()
+        # If it starts with @council or /council, normalize to "council <inquiry>"
+        if re.search(r"@council\b", clean, flags=re.IGNORECASE):
+            clean = re.sub(r"@council\s*", "council ", clean, flags=re.IGNORECASE).strip()
+        elif re.match(r"^/council\s*", clean, flags=re.IGNORECASE):
+            clean = re.sub(r"^/council\s*", "council ", clean, flags=re.IGNORECASE).strip()
         # Remove @motion (case-insensitive)
         clean = re.sub(r"@motion\b", "", clean, flags=re.IGNORECASE).strip()
         # Remove leading "motion:" or "motion," or "/motion" or "ask motion"
