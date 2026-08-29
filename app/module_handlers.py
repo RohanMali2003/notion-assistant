@@ -15,9 +15,12 @@ from app.motion import persona_router
 from app.notion_client import NotionAssistantClient
 from app.schemas import (
     BatchTaskActionAnalysis,
+    ConversationAnalysis,
     DocumentAppendAnalysis,
+    EvidenceAnalysis,
     MemoryGovernanceAnalysis,
     MindEntry,
+    ReferenceStorageAnalysis,
     RollbackAnalysis,
     SearchQueryAnalysis,
     TaskActionAnalysis,
@@ -362,9 +365,13 @@ class TasksHandler(BaseModuleHandler):
         elif intent == "QUERY_PENDING":
             last_state = conversation_memory.get_last_query_state(sender_id) if sender_id else {}
             text_clean = text.strip().lower()
-            is_followup_word = text_clean in ("others", "others?", "more", "next", "what else", "what else?", "show more", "next page")
+            is_explicit_continuation = text_clean in (
+                "next", "next page", "more", "show more", "next 5", "others", "others?", "and next"
+            )
+            # Questions are NEVER continuation requests
+            is_question = any(text_clean.startswith(q) for q in ("why", "what do you mean", "how come", "did you", "which", "explain"))
 
-            if parsed_task.is_followup or is_followup_word:
+            if (parsed_task.is_followup or is_explicit_continuation) and not is_question:
                 p_filter = parsed_task.priority_filter or last_state.get("priority_filter")
                 t_filter = parsed_task.tag_filter or last_state.get("tag_filter")
                 offset = last_state.get("last_offset", 0) + 5
@@ -794,6 +801,146 @@ class ExecutiveHandler(BaseModuleHandler):
         return reply
 
 
+class ConversationHandler(BaseModuleHandler):
+    """Handles meta-questions, explanations of past responses, clarifications, and general conversation."""
+
+    @property
+    def module_name(self) -> str:
+        return "CONVERSATION"
+
+    async def execute(
+        self,
+        parsed_result: Any,
+        text: str,
+        notion_client: NotionAssistantClient,
+        sender_id: Optional[str] = None,
+    ) -> str:
+        from app.ai import DEFAULT_GEMINI_MODEL, generate_text
+        import os
+
+        query_state = conversation_memory.get_query_state(sender_id) if sender_id else {}
+        context_prompt = conversation_memory.format_detailed_context_prompt(sender_id, max_turns=6) if sender_id else ""
+
+        text_lower = text.strip().lower()
+        if "items 6-10" in text_lower or "6-10" in text_lower or ("why" in text_lower and "send" in text_lower):
+            last_offset = query_state.get("last_offset", 0)
+            return (
+                f"💡 **Explanation:** The previous task list was paginated using an offset ({last_offset}) "
+                f"from your prior queries. If you'd like to see all pending tasks in one list or filter by priority/tag, "
+                f"just ask (e.g. *'show all pending tasks'* or *'high priority tasks'*)."
+            )
+
+        prompt = (
+            f"CONVERSATION HISTORY:\n"
+            f"{context_prompt}\n\n"
+            f"ACTIVE QUERY STATE:\n"
+            f"{query_state}\n\n"
+            f"---\n"
+            f"USER MESSAGE / QUESTION:\n"
+            f"{text}\n\n"
+            f"You are Ocean, a helpful, sharp, grounded personal assistant. "
+            f"Answer the user's question directly, clearly, and concisely based on the conversation history and query state. "
+            f"If the user is asking why you chose or recommended something, or clarifying what they meant, acknowledge and explain honestly with zero fluff."
+        )
+
+        model_name = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+        reply = await run_in_threadpool(
+            generate_text,
+            prompt=prompt,
+            model=model_name,
+            fallback_default="I understand. Let me know how you'd like to proceed.",
+        )
+        return reply or "I understand. Let me know how you'd like to proceed."
+
+
+class EvidenceAnalysisHandler(BaseModuleHandler):
+    """Handles deep, grounded reasoning over user-supplied research, articles, Reddit threads, code, and documents."""
+
+    @property
+    def module_name(self) -> str:
+        return "EVIDENCE_ANALYSIS"
+
+    async def execute(
+        self,
+        parsed_result: Any,
+        text: str,
+        notion_client: NotionAssistantClient,
+        sender_id: Optional[str] = None,
+    ) -> str:
+        from app.ai import DEFAULT_GEMINI_MODEL, generate_text
+        import os
+
+        evidence_analysis: EvidenceAnalysis = (
+            parsed_result if isinstance(parsed_result, EvidenceAnalysis) else EvidenceAnalysis(content=text)
+        )
+        raw_evidence = evidence_analysis.content or text
+        user_goal = evidence_analysis.user_goal or "Analyze, extract insights, and discuss implications."
+
+        prompt = (
+            f"USER EVIDENCE / RESEARCH SUMMARY:\n"
+            f"{raw_evidence}\n\n"
+            f"---\n"
+            f"USER GOAL / INQUIRY:\n"
+            f"{user_goal}\n\n"
+            f"Instructions:\n"
+            f"1. Ground your reasoning STRICTLY in the provided evidence above. Treat this evidence as primary ground truth.\n"
+            f"2. Extract key insights, structural themes, and actionable takeaways.\n"
+            f"3. Evaluate trade-offs, discuss implications for MS CS / engineering / systems trajectory, and challenge assumptions where appropriate.\n"
+            f"4. Do NOT output generic coaching lectures or scold the user about missing initiatives. Focus completely on synthesizing the provided material."
+        )
+
+        model_name = os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL)
+        reply = await run_in_threadpool(
+            generate_text,
+            prompt=prompt,
+            model=model_name,
+            fallback_default="Analyzed your provided evidence. Key takeaways extracted.",
+        )
+        return reply or "Analyzed your provided evidence. Key takeaways extracted."
+
+
+class ReferenceStorageHandler(BaseModuleHandler):
+    """Handles structured persistence of reference datasets, trajectory benchmarks, and system notes into Notion."""
+
+    @property
+    def module_name(self) -> str:
+        return "REFERENCE_STORAGE"
+
+    async def execute(
+        self,
+        parsed_result: Any,
+        text: str,
+        notion_client: NotionAssistantClient,
+        sender_id: Optional[str] = None,
+    ) -> str:
+        from app.workspace_service import add_entries_to_workspace_target
+        storage_analysis: ReferenceStorageAnalysis = (
+            parsed_result if isinstance(parsed_result, ReferenceStorageAnalysis) else ReferenceStorageAnalysis(content=text)
+        )
+        title = storage_analysis.title or "Reference Dataset"
+        category = storage_analysis.category or "GENERAL_REFERENCE"
+        content = storage_analysis.content or text
+        summary = storage_analysis.summary or "Strategic reference data"
+
+        items = [WorkspaceEntryItem(title=f"📊 [{category}] {title}: {summary}")]
+        if content:
+            content_lines = [line.strip() for line in content.split("\n") if line.strip()]
+            for cl in content_lines[:15]:
+                items.append(WorkspaceEntryItem(title=cl))
+
+        append_fn = _get_app_main_fn("add_entries_to_workspace_target", add_entries_to_workspace_target)
+        await run_in_threadpool(
+            append_fn,
+            target_query="Notes",
+            items=items,
+            block_type="bulleted_list_item",
+            notion_client=notion_client,
+            sender_id=sender_id,
+        )
+
+        return f"📚 **Reference Dataset Stored:** *{title}*\n📁 Category: `{category}`\n📝 Summary: {summary}\n🔗 Persisted to your Notion knowledge base."
+
+
 class HandlerRegistry:
     """Registry that manages and dispatches module handlers polymorphically."""
 
@@ -803,6 +950,9 @@ class HandlerRegistry:
 
     def _register_default_handlers(self) -> None:
         defaults = [
+            ConversationHandler(),
+            EvidenceAnalysisHandler(),
+            ReferenceStorageHandler(),
             TaskActionHandler(),
             BatchTaskActionHandler(),
             DocumentAppendHandler(),

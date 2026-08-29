@@ -1,0 +1,510 @@
+"""Ocean v0 Conversation Engine.
+
+Core conversational intelligence for Ocean:
+1. Talks naturally like Gemini.
+2. Calls atomic capability tools on demand (search_workspace, read_page, tasks, notes, finance).
+3. Maintains persistent conversational history across turns.
+4. Preserves domain event bus and repository plumbing.
+"""
+
+import inspect
+import json
+import logging
+import os
+from enum import Enum
+from typing import Any, Callable, Dict, List, Optional, Union
+
+from app.ai import DEFAULT_GEMINI_MODEL, get_gemini_client, get_gemini_model, get_genai_types
+from app.core.event_bus import DomainEvent
+from app.memory import conversation_memory
+from app.notion_client import NotionAssistantClient, clean_math_and_markdown
+from app.repositories.finance_repository import FinanceRepository, SQLiteFinanceRepository
+from app.repositories.task_repository import NotionTaskRepository, TaskEntity, TaskRepository
+from app.repositories.workspace_repository import NotionWorkspaceRepository, WorkspaceRepository
+
+logger = logging.getLogger("ocean.conversation_engine")
+
+
+class ConversationAct(str, Enum):
+    """Conversation act categories identifying what the user is doing."""
+    ASK = "ask"
+    ANSWER = "answer"
+    CLARIFY = "clarify"
+    CONTINUE = "continue"
+    CORRECT = "correct"
+    SEARCH = "search"
+    CREATE = "create"
+    MUTATE = "mutate"
+    REFLECT = "reflect"
+
+
+OCEAN_SYSTEM_INSTRUCTION = """You are Ocean, a personal assistant and second-brain intelligence.
+
+Your Core Philosophy:
+1. TALK NATURALLY: If the user is chatting, asking for advice, reflecting, or thinking out loud (e.g. "I'm worried about internships", "How does Paxos work?"), talk with them directly, empathetically, and insightfully.
+2. CALL TOOLS WHEN NEEDED: When the user asks you to take an action or search their personal Notion workspace/tasks/finances, use the provided tools.
+3. GROUNDED KNOWLEDGE: When tools return workspace documents or tasks, synthesize a helpful, well-structured answer citing the Notion page titles and URLs (format: [Title](URL)).
+4. CONVERSATIONAL CONTINUITY: Pay close attention to conversation history. When the user clarifies or corrects something (e.g. "No, make that High priority instead", "I meant next Monday"), seamlessly apply the correction using context.
+5. CONCISE & CLEAN FORMATTING: Use clean, friendly standard markdown (bullet points, bold text). Do not use LaTeX math dollar signs (write O(N), 10^9 directly).
+"""
+
+
+def _get_event_bus():
+    try:
+        from app.bootstrap import container
+        return container.event_bus
+    except Exception:
+        return None
+
+
+class ConversationEngine:
+    """Unified conversational assistant and tool executor."""
+
+    def __init__(
+        self,
+        task_repo: Optional[TaskRepository] = None,
+        workspace_repo: Optional[WorkspaceRepository] = None,
+        finance_repo: Optional[FinanceRepository] = None,
+        notion_client: Optional[NotionAssistantClient] = None,
+    ):
+        self._explicit_notion = notion_client
+        self._task_repo = task_repo
+        self._workspace_repo = workspace_repo
+        self._finance_repo = finance_repo
+        self._tool_registry: Dict[str, Callable[..., Any]] = {}
+        self._register_default_tools()
+
+    def _get_notion_client(self) -> NotionAssistantClient:
+        if self._explicit_notion:
+            return self._explicit_notion
+        return NotionAssistantClient()
+
+    def _get_task_repo(self) -> TaskRepository:
+        if self._task_repo:
+            return self._task_repo
+        return NotionTaskRepository(self._get_notion_client())
+
+    def _get_workspace_repo(self) -> WorkspaceRepository:
+        if self._workspace_repo:
+            return self._workspace_repo
+        return NotionWorkspaceRepository(self._get_notion_client())
+
+    def _get_finance_repo(self) -> FinanceRepository:
+        if self._finance_repo:
+            return self._finance_repo
+        return SQLiteFinanceRepository()
+
+    def _register_default_tools(self) -> None:
+        """Register the core atomic tool definitions (verbs)."""
+
+        def search_workspace(query: str, limit: int = 5) -> str:
+            """Search user's Notion workspace for notes, pages, subjects, and documents.
+
+            Args:
+                query: Search keywords or concept to find.
+                limit: Maximum number of search results to return (default 5).
+            """
+            try:
+                repo = self._get_workspace_repo()
+                results = repo.search_workspace(query=query, limit=limit)
+                if not results:
+                    return f"No documents found matching '{query}'."
+                formatted = []
+                for r in results:
+                    formatted.append(f"- **{r.title}**\n  URL: {r.url}\n  Snippet: {r.snippet or 'No preview'}")
+                return "\n".join(formatted)
+            except Exception as exc:
+                logger.error("search_workspace tool error: %s", exc)
+                return f"Error searching workspace: {str(exc)}"
+
+        def read_page(page_id_or_title: str) -> str:
+            """Read the full text content and summary of a Notion page or document.
+
+            Args:
+                page_id_or_title: The Notion page ID or title of the document to read.
+            """
+            try:
+                repo = self._get_workspace_repo()
+                doc = repo.read_document(page_id_or_title=page_id_or_title)
+                return f"Title: {doc.title}\nURL: {doc.url}\nContent:\n{doc.content}"
+            except Exception as exc:
+                logger.error("read_page tool error: %s", exc)
+                return f"Error reading page: {str(exc)}"
+
+        def list_tasks(status: Optional[str] = None, due_date: Optional[str] = None) -> str:
+            """List tasks from the user's Notion tasks database.
+
+            Args:
+                status: Filter by status (e.g. 'To Do', 'In progress', 'Done', or None for all active).
+                due_date: Filter by due date (e.g. 'today', 'YYYY-MM-DD', or None).
+            """
+            try:
+                repo = self._get_task_repo()
+                if due_date and due_date.lower() == "today":
+                    tasks = repo.get_today_tasks()
+                else:
+                    tasks = repo.search_tasks(query="", limit=15)
+
+                if status:
+                    clean_status = status.strip().lower()
+                    tasks = [t for t in tasks if t.status.lower() == clean_status]
+
+                if not tasks:
+                    return "No tasks found matching the criteria."
+
+                formatted = []
+                for t in tasks:
+                    due_info = f" (Due: {t.due_date})" if t.due_date else ""
+                    priority_info = f" [{t.priority}]" if t.priority else ""
+                    formatted.append(f"- [{t.status}] **{t.title}**{priority_info}{due_info} (ID: {t.id})")
+                return "\n".join(formatted)
+            except Exception as exc:
+                logger.error("list_tasks tool error: %s", exc)
+                return f"Error listing tasks: {str(exc)}"
+
+        def create_task(
+            title: str,
+            priority: str = "Medium",
+            due_date: Optional[str] = None,
+            tags: Optional[List[str]] = None,
+        ) -> str:
+            """Create a new task in the user's Notion tasks database.
+
+            Args:
+                title: The title or description of the task.
+                priority: Task priority ('High', 'Medium', or 'Low').
+                due_date: Optional due date in YYYY-MM-DD format (or 'today', 'tomorrow').
+                tags: Optional list of tags or categories.
+            """
+            try:
+                repo = self._get_task_repo()
+                clean_priority = priority.capitalize() if priority else "Medium"
+                task_entity = repo.create_task(
+                    title=title.strip(),
+                    priority=clean_priority,
+                    due_date=due_date,
+                    tags=tags,
+                )
+
+                # Emit Domain Event
+                bus = _get_event_bus()
+                if bus:
+                    bus.publish(
+                        DomainEvent(
+                            event_type="TASK_CREATED",
+                            aggregate_id=task_entity.id,
+                            aggregate_type="task",
+                            payload={
+                                "task_id": task_entity.id,
+                                "title": task_entity.title,
+                                "priority": task_entity.priority,
+                                "due_date": task_entity.due_date,
+                                "tags": task_entity.tags,
+                                "url": task_entity.url,
+                            },
+                        )
+                    )
+                return f"Task created successfully: '{task_entity.title}' (Priority: {task_entity.priority}, Due: {task_entity.due_date or 'None'}, ID: {task_entity.id})"
+            except Exception as exc:
+                logger.error("create_task tool error: %s", exc)
+                return f"Error creating task: {str(exc)}"
+
+        def complete_task(task_id_or_title: str) -> str:
+            """Mark an existing task as completed or Done.
+
+            Args:
+                task_id_or_title: The title or ID of the task to mark completed.
+            """
+            try:
+                repo = self._get_task_repo()
+                task_entity = repo.complete_task(task_id_or_title.strip())
+
+                # Emit Domain Event
+                bus = _get_event_bus()
+                if bus:
+                    bus.publish(
+                        DomainEvent(
+                            event_type="TASK_COMPLETED",
+                            aggregate_id=task_entity.id,
+                            aggregate_type="task",
+                            payload={
+                                "task_id": task_entity.id,
+                                "title": task_entity.title,
+                                "status": task_entity.status,
+                            },
+                        )
+                    )
+                return f"Task marked as completed: '{task_entity.title}' (Status: {task_entity.status})"
+            except Exception as exc:
+                logger.error("complete_task tool error: %s", exc)
+                return f"Error completing task: {str(exc)}"
+
+        def update_task(
+            task_id_or_title: str,
+            status: Optional[str] = None,
+            priority: Optional[str] = None,
+            due_date: Optional[str] = None,
+        ) -> str:
+            """Update an existing task's status, priority, or due date.
+
+            Args:
+                task_id_or_title: The task ID or title to update.
+                status: New status (e.g. 'In progress', 'Done', 'To Do').
+                priority: New priority ('High', 'Medium', 'Low').
+                due_date: New due date (YYYY-MM-DD).
+            """
+            try:
+                repo = self._get_task_repo()
+                clean_priority = priority.capitalize() if priority else None
+                task_entity = repo.update_task(
+                    task_id=task_id_or_title.strip(),
+                    status=status,
+                    priority=clean_priority,
+                    due_date=due_date,
+                )
+                return f"Task updated: '{task_entity.title}' (Status: {task_entity.status}, Priority: {task_entity.priority}, Due: {task_entity.due_date})"
+            except Exception as exc:
+                logger.error("update_task tool error: %s", exc)
+                return f"Error updating task: {str(exc)}"
+
+        def create_note(
+            title: str,
+            content: str,
+            target_document: Optional[str] = None,
+        ) -> str:
+            """Append a note, idea, or daily log entry to Notion.
+
+            Args:
+                title: Title or summary of the note.
+                content: Detailed content or body text.
+                target_document: Name of the target document or database (e.g. 'Daily Logs', 'Ramblings').
+            """
+            try:
+                repo = self._get_workspace_repo()
+                target = target_document or "Daily Logs"
+                item_text = f"{title}: {content}" if title and title != content else content
+                res = repo.append_entry(
+                    target_query=target,
+                    items=[{"title": item_text}],
+                    block_type="bulleted_list_item",
+                )
+
+                # Emit Domain Event
+                bus = _get_event_bus()
+                if bus:
+                    bus.publish(
+                        DomainEvent(
+                            event_type="WORKSPACE_ENTRY_APPENDED",
+                            aggregate_id=target,
+                            aggregate_type="workspace",
+                            payload={"target": target, "title": title, "content": content},
+                        )
+                    )
+                return f"Note added to '{target}': {title}"
+            except Exception as exc:
+                logger.error("create_note tool error: %s", exc)
+                return f"Error creating note: {str(exc)}"
+
+        def log_expense(
+            amount: float,
+            description: str,
+            category: str = "General",
+            currency: str = "USD",
+        ) -> str:
+            """Log a financial expense or transaction to the double-entry ledger.
+
+            Args:
+                amount: Amount spent (positive number).
+                description: Description of the expense.
+                category: Category (e.g. 'Food', 'Transport', 'Software', 'Rent').
+                currency: Currency code ('USD', 'INR', etc.).
+            """
+            try:
+                repo = self._get_finance_repo()
+                entry = repo.log_expense(
+                    amount=amount,
+                    category=category,
+                    description=description,
+                    currency=currency,
+                )
+
+                # Emit Domain Event
+                bus = _get_event_bus()
+                if bus:
+                    bus.publish(
+                        DomainEvent(
+                            event_type="FINANCIAL_ENTRY_LOGGED",
+                            aggregate_id=str(entry.get("id", "fin-entry")),
+                            aggregate_type="finance",
+                            payload={
+                                "amount": amount,
+                                "description": description,
+                                "category": category,
+                                "currency": currency,
+                            },
+                        )
+                    )
+                return f"Logged expense: {currency} {amount:.2f} for '{description}' [{category}]."
+            except Exception as exc:
+                logger.error("log_expense tool error: %s", exc)
+                return f"Error logging expense: {str(exc)}"
+
+        def query_finances(query_type: str = "runway") -> str:
+            """Query cash runway, balance sheet, or financial status.
+
+            Args:
+                query_type: 'runway', 'balance_sheet', or 'summary'.
+            """
+            try:
+                repo = self._get_finance_repo()
+                if query_type.lower() in ("balance_sheet", "balance", "net_worth"):
+                    sheet = repo.get_balance_sheet()
+                    return f"Balance Sheet:\nTotal Assets: ${sheet.total_assets:,.2f}\nTotal Liabilities: ${sheet.total_liabilities:,.2f}\nNet Worth: ${sheet.net_worth:,.2f}"
+                else:
+                    runway = repo.calculate_runway()
+                    return f"Runway Intelligence:\nCash Runway: {runway.runway_months:.1f} months\nMonthly Burn: ${runway.monthly_burn_rate:,.2f}\nLiquid Capital: ${runway.total_liquid_capital:,.2f}"
+            except Exception as exc:
+                logger.error("query_finances tool error: %s", exc)
+                return f"Error querying finances: {str(exc)}"
+
+        # Register tools in map
+        self._tool_registry = {
+            "search_workspace": search_workspace,
+            "read_page": read_page,
+            "list_tasks": list_tasks,
+            "create_task": create_task,
+            "complete_task": complete_task,
+            "update_task": update_task,
+            "create_note": create_note,
+            "log_expense": log_expense,
+            "query_finances": query_finances,
+        }
+
+    def get_tool_callables(self) -> List[Callable[..., Any]]:
+        """Return the list of tool callables for Gemini function declarations."""
+        return list(self._tool_registry.values())
+
+    def _execute_tool(self, name: str, args: Dict[str, Any]) -> str:
+        """Execute a registered tool safely."""
+        tool_fn = self._tool_registry.get(name)
+        if not tool_fn:
+            return f"Error: Tool '{name}' is not registered."
+        try:
+            return str(tool_fn(**args))
+        except Exception as exc:
+            logger.error("Error executing tool %s with args %s: %s", name, args, exc)
+            return f"Error executing {name}: {str(exc)}"
+
+    async def process_message(
+        self,
+        sender_id: str,
+        text: str,
+        notion_client: Optional[NotionAssistantClient] = None,
+    ) -> str:
+        """Core conversational loop:
+        1. Context retrieval from conversation history.
+        2. Gemini generation with Function Calling tools.
+        3. Dynamic tool execution & grounded completion.
+        4. State persistence.
+        """
+        if not text or not text.strip():
+            return "Please provide a message."
+
+        clean_text = text.strip()
+
+        # Update active Notion client if provided
+        if notion_client:
+            self._explicit_notion = notion_client
+
+        # Record user message in persistent conversation history
+        conversation_memory.add_user_message(sender_id, clean_text)
+
+        # Retrieve recent turns for context continuity
+        history = conversation_memory.get_history(sender_id, max_turns=6)
+
+        # Build prompt with history
+        history_lines = []
+        for turn in history[:-1]:  # exclude the one we just added
+            role_tag = "User" if turn["role"] == "user" else "Assistant"
+            history_lines.append(f"{role_tag}: {turn['content']}")
+
+        history_context = "\n".join(history_lines) if history_lines else "No previous turns in this session."
+
+        prompt = (
+            f"Conversation History:\n{history_context}\n\n"
+            f"Current User Message: {clean_text}\n\n"
+            "Please respond naturally and call any necessary tools to assist the user."
+        )
+
+        try:
+            client = get_gemini_client()
+            model_name = get_gemini_model()
+            gen_types = get_genai_types()
+
+            tool_callables = self.get_tool_callables()
+
+            # Execute Gemini with tools
+            if gen_types is not None and hasattr(client, "models"):
+                config = gen_types.GenerateContentConfig(
+                    system_instruction=OCEAN_SYSTEM_INSTRUCTION,
+                    tools=tool_callables,
+                    temperature=0.3,
+                )
+
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=config,
+                )
+
+                # Check if model requested function calls
+                tools_called = []
+                if hasattr(response, "function_calls") and response.function_calls:
+                    tool_results_parts = []
+                    for fc in response.function_calls:
+                        fname = fc.name
+                        fargs = dict(fc.args) if hasattr(fc, "args") else {}
+                        tools_called.append((fname, fargs))
+                        result_str = self._execute_tool(fname, fargs)
+
+                        tool_results_parts.append(
+                            f"Tool '{fname}' executed with arguments {fargs}.\nResult:\n{result_str}"
+                        )
+
+                    # Generate final grounded answer with tool results
+                    tool_followup_prompt = (
+                        f"Original User Message: {clean_text}\n\n"
+                        f"Executed Tool Results:\n" + "\n\n".join(tool_results_parts) + "\n\n"
+                        "Synthesize a clear, helpful, direct response to the user incorporating these tool results. Cite any relevant Notion links directly."
+                    )
+
+                    final_response = client.models.generate_content(
+                        model=model_name,
+                        contents=tool_followup_prompt,
+                        config=gen_types.GenerateContentConfig(
+                            system_instruction=OCEAN_SYSTEM_INSTRUCTION,
+                            temperature=0.3,
+                        ),
+                    )
+                    reply_text = final_response.text or "Done."
+                else:
+                    reply_text = response.text or ""
+            else:
+                # Fallback for mock/test environments
+                reply_text = "I'm ready to help you with your notes, tasks, and questions."
+
+        except Exception as exc:
+            logger.error("Gemini conversation execution error: %s", exc)
+            reply_text = f"I encountered an issue processing your request: {str(exc)}"
+
+        # Clean markdown formatting for clean readability
+        clean_reply = clean_math_and_markdown(reply_text, for_whatsapp=False)
+
+        # Record assistant reply in history
+        conversation_memory.add_assistant_message(sender_id, clean_reply, module="CONVERSATION")
+
+        return clean_reply
+
+
+# Global singleton conversation engine
+conversation_engine = ConversationEngine()

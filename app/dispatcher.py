@@ -1,7 +1,8 @@
 """Unified Message and Module Action Dispatcher.
 
 Orchestrates incoming messages across channels (WhatsApp, Telegram, API),
-routes module executions, manages conversational state, and triggers background pipelines.
+routes conversation through the Ocean ConversationEngine and legacy module handlers,
+and delivers responses.
 """
 
 import logging
@@ -9,6 +10,7 @@ from typing import Any, Dict, Optional
 from fastapi import BackgroundTasks
 from starlette.concurrency import run_in_threadpool
 
+from app.engine.conversation_engine import conversation_engine
 from app.graph_memory_service import graph_memory
 from app.learning_service import execute_learning_background_pipeline
 from app.leetcode_service import execute_leetcode_background_pipeline
@@ -33,12 +35,9 @@ from app.url_digest_service import (
     is_url_dominant_message,
 )
 from app.weekly_digest_service import execute_weekly_digest_pipeline
+from app.core.cards import Card, CardAction, CardSection
 
 logger = logging.getLogger("notion-assistant.dispatcher")
-
-
-from app.core.cards import Card, CardAction, CardSection
-from app.core.interaction_policy import interaction_policy, VerbosityLevel
 
 
 async def handle_pending_menu_reply(
@@ -181,9 +180,6 @@ async def handle_active_workflow_reply(
     return None
 
 
-from app.module_handlers import handler_registry
-
-
 def _get_app_main_fn(name: str, fallback: Any) -> Any:
     """Helper to retrieve patched functions from app.main during unit testing."""
     import sys
@@ -218,10 +214,7 @@ async def process_incoming_text_message(
     whatsapp_client: Optional[Any] = None,
     telegram_client: Optional[Any] = None,
 ) -> Optional[str]:
-    """Unified text message processing pipeline across WhatsApp and Telegram.
-
-    Returns reply text if synchronous reply is appropriate.
-    """
+    """Unified text message processing pipeline across WhatsApp, Telegram, and REST."""
     # 1. Check for 1-Tap URL Ingestion
     if is_url_dominant_message(text):
         urls = extract_urls(text)
@@ -301,7 +294,7 @@ async def process_incoming_text_message(
         conversation_memory.add_assistant_message(sender_id, reply_text, module="MOTION")
         return None
 
-    # 3.5 Check for Instant Deterministic Fast-Paths (0ms LLM Latency)
+    # 3.5 Check for Instant Deterministic Fast-Paths
     clean_lower = text.strip().lower().rstrip(".!?")
 
     # Daily Mission Fast-Paths
@@ -349,7 +342,6 @@ async def process_incoming_text_message(
     # Opportunity Detection / Proactive Workflow Trigger
     if any(kw in clean_lower for kw in ("met prof", "met professor", "spoke with prof", "spoke with professor")) and not clean_lower.startswith("query"):
         conversation_memory.add_user_message(sender_id, text)
-        # Extract name
         words = text.split()
         target_name = "Professor"
         for idx, w in enumerate(words):
@@ -442,7 +434,7 @@ async def process_incoming_text_message(
         conversation_memory.add_assistant_message(sender_id, card.render_text(), module="EXECUTIVE")
         return card.render_text()
 
-    # Finances Natural Logging Fast-Path (e.g. "finances: i have 1030 cash + 1000 on forex card...")
+    # Finances Natural Logging Fast-Path
     if clean_lower.startswith("finances:") or clean_lower.startswith("finance:"):
         conversation_memory.add_user_message(sender_id, text)
         fin_body = text.split(":", 1)[1].strip()
@@ -541,10 +533,10 @@ async def process_incoming_text_message(
     module, parsed_result = await run_in_threadpool(analyze_user_text_two_stage, text, context=context)
 
     # Background entity extraction for knowledge & executive modules
-    if module in ("MIND", "LEARNING", "LEETCODE", "DOCUMENT_APPEND", "EXECUTIVE"):
+    if module in ("MIND", "LEARNING", "LEETCODE", "DOCUMENT_APPEND", "EXECUTIVE", "EVIDENCE_ANALYSIS", "REFERENCE_STORAGE"):
         background_tasks.add_task(graph_memory.extract_and_index_entities_from_text, text, module)
 
-    # Asynchronous Background Pipelines
+    # 6. Asynchronous Background Pipelines
     if module == "LEARNING":
         send_notification(
             "Building your study plan...",
@@ -634,5 +626,3 @@ async def process_incoming_text_message(
     except Exception as exc:
         logger.error("Failed to execute module action for module=%s: %s", module, exc)
         raise
-
-

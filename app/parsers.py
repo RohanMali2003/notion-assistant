@@ -14,8 +14,10 @@ from app.schemas import (
     AmbientTriageAnalysis,
     BatchTaskActionAnalysis,
     CompoundPlan,
+    ConversationAnalysis,
     DecisionJournalEntry,
     DocumentAppendAnalysis,
+    EvidenceAnalysis,
     FinanceActionAnalysis,
     FinanceSplitRecord,
     LearningRequest,
@@ -25,6 +27,7 @@ from app.schemas import (
     MindEntry,
     ModuleClassification,
     OpportunityCRMEntry,
+    ReferenceStorageAnalysis,
     RollbackAnalysis,
     SearchQueryAnalysis,
     TaskActionAnalysis,
@@ -39,10 +42,16 @@ logger = logging.getLogger("notion-assistant.parsers")
 
 STAGE1_SYSTEM_INSTRUCTION = (
     "You are a lightweight intent routing classifier. Classify the user's message into exactly one MODULE:\n"
+    "- CONVERSATION: Meta-questions asking why Ocean did something ('why did you send items 6-10?', 'why did you choose that task?', 'why is this overdue?'); "
+    "clarifications and corrections ('what do you mean?', 'I meant the first one', 'no, not that'); "
+    "conversational continuations or referents ('please respond', 'answer that', 'continue', 'expand on that', 'what about the second point?'); "
+    "or general conversational questions. Do NOT classify meta-questions as TASKS or ROLLBACK.\n"
+    "- EVIDENCE_ANALYSIS: Analyzing, reviewing, or reasoning over rich user-provided evidence, Reddit threads/summaries, research papers, resumes, code, logs, benchmark results, meeting notes, or detailed research ('what do you think?', 'analyze this summary', 'evaluate these trade-offs').\n"
+    "- REFERENCE_STORAGE: Storing long-term reference datasets, benchmark statistics, immigration rules, course reviews, system design notes, or trajectory tracking datasets into reference storage ('Store this dataset for future trajectory tracking', 'Save this reference doc', 'Store these employment statistics for trajectory tracking'). Do NOT classify structured datasets as TASKS.\n"
     "- EXECUTIVE: Meeting key people, faculty, professors, recruiters, founders, or potential collaborators (e.g. 'met Prof. Berger at CICS today', 'talked with recruiter Sarah'); recording strategic decisions, trade-offs, or career bets; viewing or updating the Strategic Agenda, Opportunity CRM, or Decision Journal ('show agenda', 'show opportunities', 'crm status', 'decision review').\n"
-    "- ROLLBACK: Explicitly undoing an action Ocean just performed or reverting a change Ocean just made ('undo', 'undo that', 'revert', 'revert that', 'cancel last action', 'undo last task'). Do NOT classify workspace structure questions ('did you create a database?', 'why is it in that note?') as ROLLBACK.\n"
+    "- ROLLBACK: Explicitly undoing an action Ocean just performed or reverting a change Ocean just made ('undo', 'undo that', 'revert', 'revert that', 'cancel last action', 'undo last task'). Do NOT classify workspace structure questions ('did you create a database?', 'why is it in that note?') or meta-questions ('why did you send items 6-10?') as ROLLBACK.\n"
     "- DOCUMENT_APPEND: Adding or appending books, articles, notes, ideas, thoughts, bullets, or to-do items into existing Notion workspace pages or databases ('add to my reading list: 1. Clean Code', 'add Build AI voice agent to Ideas for projects', 'put into Reading List: Clean Code').\n"
-    "- TASKS: Creating single new tasks, querying pending or today's tasks, priority queries ('today', 'high priority tasks', 'remind me to...').\n"
+    "- TASKS: Creating single new tasks, querying pending or today's tasks, priority queries ('today', 'high priority tasks', 'remind me to...'). Do NOT classify questions about past tasks ('why did you send that?') as TASKS.\n"
     "- TASK_ACTION: Modifying or deleting a specific existing task by name ('mark Berkshire Dining done', 'done with GPAF form', 'postpone Berkshire Dining to next Tuesday', 'delete gemini shrine task', 'archive X').\n"
     "- BATCH_TASK_ACTION: Executing batch task commands across multiple tasks ('mark all UMass tasks as done', 'postpone all high priority items by 3 days').\n"
     "- MEMORY_CONTROL: Memory governance, forgetting stale facts, updating long-term memory ('forget grad school application notes', 'update memory: I am now a student at UMass', 'what do you remember about UMass?').\n"
@@ -60,7 +69,20 @@ STAGE1_SYSTEM_INSTRUCTION = (
 
 def classify_module_stage1(text: str, context: Optional[str] = None) -> ModuleClassification:
     """Stage 1: Classify user message into target functional module."""
-    fallback = ModuleClassification(module="TASKS", raw_text=text)
+    text_clean = text.strip().lower()
+    meta_qa_prefixes = (
+        "why ", "why did ", "why do ", "why is ", "why was ", "what do you mean",
+        "how come", "can you explain", "explain why", "i meant ", "no, not that",
+        "no not that", "clarify", "please clarify"
+    )
+    if any(text_clean.startswith(p) for p in meta_qa_prefixes):
+        default_module = "CONVERSATION"
+    elif "store this dataset" in text_clean or "save dataset" in text_clean or "trajectory tracking" in text_clean:
+        default_module = "REFERENCE_STORAGE"
+    else:
+        default_module = "TASKS"
+
+    fallback = ModuleClassification(module=default_module, raw_text=text)
     result = generate_structured(
         prompt=text,
         schema=ModuleClassification,
@@ -204,7 +226,7 @@ STAGE2_TASKS_INSTRUCTION = (
     "- CREATE_TASK: Adding a new task, with optional priority (High/Medium/Low), tag, due_date (YYYY-MM-DD), description.\n"
     "- UPDATE_TASK: Updating status of an existing task (In progress/Done/Not started) or due date.\n"
     "- QUERY_TODAY: Querying tasks due today. Default limit=50.\n"
-    "- QUERY_PENDING: Querying pending or upcoming tasks. If user asks for high/medium/low priority (e.g. 'high priority tasks', 'urgent tasks'), set priority_filter='High' (or Medium/Low). If user asks for 'all', 'entire list', 'no time limit', 'everything', 'all tasks', set limit=100. If user requests a specific number (e.g. 'top 10', 'first 3'), set limit accordingly. Default limit is 50 for general task queries. If user asks 'others?', 'more', 'next', 'what else?', set is_followup=True and intent='QUERY_PENDING'.\n"
+    "- QUERY_PENDING: Querying pending or upcoming tasks. If user asks for high/medium/low priority (e.g. 'high priority tasks', 'urgent tasks'), set priority_filter='High' (or Medium/Low). If user asks for 'all', 'entire list', 'no time limit', 'everything', 'all tasks', set limit=100. If user requests a specific number (e.g. 'top 10', 'first 3'), set limit accordingly. Default limit is 50 for general task queries. Only set is_followup=True if the user uses explicit continuation words like 'next', 'more', 'next page', 'show more', 'others'. Questions (e.g. 'why did you...', 'what do you mean...', 'how come...', 'what other tasks...') are NEVER follow-up pagination triggers (set is_followup=False).\n"
     "- DAILY_LOG: Recording daily notes or log entry."
 )
 
@@ -451,6 +473,85 @@ def parse_executive_stage2(text: str, context: Optional[str] = None) -> AmbientT
     )
 
 
+STAGE2_CONVERSATION_INSTRUCTION = (
+    "Extract conversational intent and referent parameters from the user message:\n"
+    "- intent: META_QUESTION (if user asks why Ocean did something, why an item was recommended, why pagination started at a certain range, or why an item is overdue), "
+    "EXPLANATION (if user asks to explain a concept, decision, or action), "
+    "CLARIFICATION (if user clarifies or corrects what they meant, e.g. 'I meant the first one', 'no, not that'), "
+    "GENERAL_QA (general conversational inquiry), "
+    "REFERENT_CONTINUATION (if user asks to respond, continue, or expand on the prior topic, e.g. 'please respond', 'answer that', 'what about the second point?').\n"
+    "- question_topic: What specific topic, action, or choice is being asked about.\n"
+    "- clarification_details: Corrected intent or instructions if clarifying.\n"
+    "- referent_target: Referenced previous turn or concept."
+)
+
+
+def parse_conversation_stage2(text: str, context: Optional[str] = None) -> ConversationAnalysis:
+    """Stage 2: Parse CONVERSATION module parameters."""
+    fallback = ConversationAnalysis(intent="META_QUESTION", question_topic=text)
+    return generate_structured(
+        prompt=text,
+        schema=ConversationAnalysis,
+        system_instruction=STAGE2_CONVERSATION_INSTRUCTION,
+        context=context,
+        fallback_default=fallback,
+    )
+
+
+STAGE2_EVIDENCE_ANALYSIS_INSTRUCTION = (
+    "Extract evidence details from the user's input:\n"
+    "- evidence_type: RESEARCH, REDDIT_OR_COMMUNITY, PAPER, RESUME, CODE_OR_LOGS, DATASET, MEETING_NOTES, or GENERAL_TEXT.\n"
+    "- key_entities_or_topics: List of key topics, universities, institutions, algorithms, or entities identified.\n"
+    "- user_goal: What the user is asking to do with the evidence (e.g. analyze, critique, evaluate trade-offs, extract insights).\n"
+    "- content: The raw evidence text."
+)
+
+
+def parse_evidence_analysis_stage2(text: str, context: Optional[str] = None) -> EvidenceAnalysis:
+    """Stage 2: Parse EVIDENCE_ANALYSIS module parameters."""
+    fallback = EvidenceAnalysis(evidence_type="GENERAL_TEXT", content=text)
+    result = generate_structured(
+        prompt=text,
+        schema=EvidenceAnalysis,
+        system_instruction=STAGE2_EVIDENCE_ANALYSIS_INSTRUCTION,
+        context=context,
+        fallback_default=fallback,
+    )
+    if not result.content:
+        result.content = text
+    return result
+
+
+STAGE2_REFERENCE_STORAGE_INSTRUCTION = (
+    "Extract reference knowledge and dataset storage parameters from the user message:\n"
+    "- title: A clear, concise title for this reference entry or dataset (e.g. 'UMass Employment & Placement Statistics', 'Distributed Consensus Notes').\n"
+    "- category: TRAJECTORY_DATASET, EMPLOYMENT_DATA, RESEARCH_REFERENCE, SYSTEM_DESIGN, IMMIGRATION_OR_POLICY, FINANCIAL_ASSUMPTIONS, or GENERAL_REFERENCE.\n"
+    "- summary: 1-2 sentence summary of what this dataset or reference contains.\n"
+    "- content: The raw structured data, table, numbers, or reference notes.\n"
+    "- tags: List of relevant search tags."
+)
+
+
+def parse_reference_storage_stage2(text: str, context: Optional[str] = None) -> ReferenceStorageAnalysis:
+    """Stage 2: Parse REFERENCE_STORAGE module parameters."""
+    first_line = text.strip().split("\n")[0][:60].strip()
+    fallback = ReferenceStorageAnalysis(
+        title=first_line or "Reference Dataset",
+        summary=first_line or "User reference dataset",
+        content=text,
+    )
+    result = generate_structured(
+        prompt=text,
+        schema=ReferenceStorageAnalysis,
+        system_instruction=STAGE2_REFERENCE_STORAGE_INSTRUCTION,
+        context=context,
+        fallback_default=fallback,
+    )
+    if not result.content:
+        result.content = text
+    return result
+
+
 # ==========================================
 # --- Two-Stage Pipeline Orchestration ---
 # Tag / command prefix mapping for explicit tool & persona calling
@@ -488,13 +589,18 @@ EXPLICIT_TAG_MODULE_MAP = {
     "@digest": "DIGEST",
     "@motion": "MOTION",
     "@council": "MOTION",
+    "@dataset": "REFERENCE_STORAGE",
+    "@reference": "REFERENCE_STORAGE",
+    "@evidence": "EVIDENCE_ANALYSIS",
+    "@conversation": "CONVERSATION",
+    "@chat": "CONVERSATION",
 }
 
 
 def analyze_user_text_two_stage(
     text: str,
     context: Optional[str] = None,
-) -> Tuple[str, Union[TaskAnalysis, MindEntry, LearningRequest, LeetcodeReviewRequest, SearchQueryAnalysis, AmbientTriageAnalysis, str]]:
+) -> Tuple[str, Union[TaskAnalysis, MindEntry, LearningRequest, LeetcodeReviewRequest, SearchQueryAnalysis, AmbientTriageAnalysis, ConversationAnalysis, EvidenceAnalysis, ReferenceStorageAnalysis, str]]:
     """Execute two-stage Gemini pipeline: Stage 1 classification -> Stage 2 module-specific parsing."""
     import sys
     app_main = sys.modules.get("app.main")
@@ -529,7 +635,16 @@ def analyze_user_text_two_stage(
 
     get_fn = lambda name, fallback: getattr(app_main, name, fallback) if app_main else fallback
 
-    if module == "TASKS":
+    if module == "CONVERSATION":
+        p_fn = get_fn("parse_conversation_stage2", parse_conversation_stage2)
+        parsed = p_fn(raw_text, context=context) if context else p_fn(raw_text)
+    elif module == "EVIDENCE_ANALYSIS":
+        p_fn = get_fn("parse_evidence_analysis_stage2", parse_evidence_analysis_stage2)
+        parsed = p_fn(raw_text, context=context) if context else p_fn(raw_text)
+    elif module == "REFERENCE_STORAGE":
+        p_fn = get_fn("parse_reference_storage_stage2", parse_reference_storage_stage2)
+        parsed = p_fn(raw_text, context=context) if context else p_fn(raw_text)
+    elif module == "TASKS":
         p_fn = get_fn("parse_tasks_stage2", parse_tasks_stage2)
         parsed = p_fn(raw_text, context=context) if context else p_fn(raw_text)
     elif module == "TASK_ACTION":

@@ -22,6 +22,9 @@ class ModuleEnum(str, Enum):
     ROLLBACK = "ROLLBACK"
     COMPOUND = "COMPOUND"
     FINANCES = "FINANCES"
+    CONVERSATION = "CONVERSATION"
+    EVIDENCE_ANALYSIS = "EVIDENCE_ANALYSIS"
+    REFERENCE_STORAGE = "REFERENCE_STORAGE"
 
 
 class ModuleClassification(BaseModel):
@@ -42,9 +45,12 @@ class ModuleClassification(BaseModel):
         "ROLLBACK",
         "COMPOUND",
         "FINANCES",
+        "CONVERSATION",
+        "EVIDENCE_ANALYSIS",
+        "REFERENCE_STORAGE",
     ] = Field(
         ...,
-        description="The target module: TASKS, TASK_ACTION, BATCH_TASK_ACTION, DOCUMENT_APPEND, MEMORY_CONTROL, MIND, LEARNING, LEETCODE, SEARCH, DIGEST, MOTION, EXECUTIVE, ROLLBACK, COMPOUND, or FINANCES."
+        description="The target module: TASKS, TASK_ACTION, BATCH_TASK_ACTION, DOCUMENT_APPEND, MEMORY_CONTROL, MIND, LEARNING, LEETCODE, SEARCH, DIGEST, MOTION, EXECUTIVE, ROLLBACK, COMPOUND, FINANCES, CONVERSATION, EVIDENCE_ANALYSIS, or REFERENCE_STORAGE."
     )
     raw_text: str = Field(
         default="",
@@ -893,5 +899,93 @@ class AmbientTriageAnalysis(BaseModel):
         default=None,
         description="Why an immediate high-conviction intervention is justified."
     )
+
+
+class ConversationAnalysis(BaseModel):
+    """Structured output schema for CONVERSATION module (meta-questions, explanations, clarifications, general QA)."""
+    intent: Literal[
+        "META_QUESTION",
+        "EXPLANATION",
+        "CLARIFICATION",
+        "GENERAL_QA",
+        "REFERENT_CONTINUATION",
+    ] = Field(
+        default="META_QUESTION",
+        description="Type of conversational turn: META_QUESTION (asking why Ocean did something), EXPLANATION (asking to explain a concept/action), CLARIFICATION (user correcting a misunderstanding), GENERAL_QA (general conversation), or REFERENT_CONTINUATION (asking to respond/continue on previous topic)."
+    )
+    question_topic: Optional[str] = Field(
+        default=None,
+        description="What the user is asking about (e.g. pagination offset, why items 6-10 were returned, why a task was recommended, why an item is overdue, etc.)."
+    )
+    clarification_details: Optional[str] = Field(
+        default=None,
+        description="Additional details or corrected context provided by the user."
+    )
+    referent_target: Optional[str] = Field(
+        default=None,
+        description="Referenced previous message or item if resolving referents."
+    )
+
+
+class EvidenceAnalysis(BaseModel):
+    """Structured output schema for EVIDENCE_ANALYSIS module (analyzing user-provided text, Reddit threads, papers, data)."""
+    evidence_type: Literal[
+        "RESEARCH",
+        "REDDIT_OR_COMMUNITY",
+        "PAPER",
+        "RESUME",
+        "CODE_OR_LOGS",
+        "DATASET",
+        "MEETING_NOTES",
+        "GENERAL_TEXT",
+    ] = Field(
+        default="GENERAL_TEXT",
+        description="Type of user-provided evidence."
+    )
+    key_entities_or_topics: List[str] = Field(
+        default_factory=list,
+        description="Key topics, entities, or concepts identified in evidence."
+    )
+    user_goal: Optional[str] = Field(
+        default="Analyze, extract insights, and discuss implications",
+        description="What the user asked to do with the evidence."
+    )
+    content: str = Field(
+        default="",
+        description="The raw evidence text to analyze."
+    )
+
+
+class ReferenceStorageAnalysis(BaseModel):
+    """Structured output schema for REFERENCE_STORAGE module (long-term reference datasets, benchmarks, notes)."""
+    title: str = Field(
+        default="Reference Dataset",
+        description="Descriptive title for the stored reference document or dataset."
+    )
+    category: Literal[
+        "TRAJECTORY_DATASET",
+        "EMPLOYMENT_DATA",
+        "RESEARCH_REFERENCE",
+        "SYSTEM_DESIGN",
+        "IMMIGRATION_OR_POLICY",
+        "FINANCIAL_ASSUMPTIONS",
+        "GENERAL_REFERENCE",
+    ] = Field(
+        default="GENERAL_REFERENCE",
+        description="Category of reference knowledge or dataset."
+    )
+    summary: str = Field(
+        default="",
+        description="Concise summary of the reference content."
+    )
+    content: str = Field(
+        default="",
+        description="The structured content, tables, or notes to persist."
+    )
+    tags: List[str] = Field(
+        default_factory=list,
+        description="Tags or keywords for retrieval."
+    )
+
 
 

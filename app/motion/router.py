@@ -95,6 +95,22 @@ class PersonaRouter:
         clean_query = self.extract_motion_query(text)
         lower_query = clean_query.lower()
 
+        # Resolve conversational referents if clean_query is simply "please respond", "respond", "answer that", etc.
+        referent_triggers = (
+            "please respond", "respond", "answer that", "answer", "reply",
+            "continue", "finish", "go on", "what about the second point?",
+            "expand on that", "what do you think?", "what do you think",
+            "thoughts?", "your thoughts?", "respond please", "please answer"
+        )
+        if sender_id and lower_query in referent_triggers:
+            from app.memory import conversation_memory
+            prior_user_msg = conversation_memory.get_last_user_message(sender_id, skip_last_n=1)
+            if not prior_user_msg:
+                prior_user_msg = conversation_memory.get_last_user_message(sender_id, skip_last_n=0)
+            if prior_user_msg and prior_user_msg.strip().lower() not in referent_triggers:
+                clean_query = f"{prior_user_msg}\n\n[User follow-up: {clean_query}]"
+                lower_query = clean_query.lower()
+
         # Set active persona context
         PermissionEngine.set_current_persona(PersonaType.MOTION)
         try:

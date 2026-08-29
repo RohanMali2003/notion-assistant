@@ -147,8 +147,6 @@ class StrategicContextRetriever:
                 for init in context.active_initiatives
             ]
             sections.append("### 3. Active Strategic Initiatives\n" + "\n".join(init_lines))
-        else:
-            sections.append("### 3. Active Strategic Initiatives\nNone currently registered.")
 
         # 4. Strategic Drift & Alignment Report
         if context.drift_report:
@@ -158,9 +156,9 @@ class StrategicContextRetriever:
                 f"- **Velocity Vector:** {drift.velocity_vector.value} ({drift.total_hours_analyzed}h analyzed)",
             ]
             if drift.neglected_initiatives:
-                drift_lines.append(f"- **⚠️ Neglected Initiatives:** {', '.join(drift.neglected_initiatives)}")
+                drift_lines.append(f"- **Neglected Initiatives:** {', '.join(drift.neglected_initiatives)}")
             if drift.runaway_categories:
-                drift_lines.append(f"- **⚠️ Runaway Categories:** {', '.join(drift.runaway_categories)}")
+                drift_lines.append(f"- **Runaway Categories:** {', '.join(drift.runaway_categories)}")
             sections.append("### 4. Strategic Drift & Alignment Index\n" + "\n".join(drift_lines))
 
         # 5. Open Human Overrides

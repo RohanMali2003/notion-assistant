@@ -246,6 +246,66 @@ class SQLiteStateStore:
 
         return "\n".join(formatted_lines)
 
+    def format_detailed_context_prompt(self, sender_id: str, max_turns: int = 6) -> str:
+        """Formats the last N turns with full content (no truncation) for reasoning and QA."""
+        turns = self.get_history(sender_id, max_turns=max_turns)
+        if not turns:
+            return ""
+
+        formatted_lines = []
+        for turn in turns:
+            role_label = "User" if turn["role"] == "user" else "Assistant"
+            content = turn.get("content", "")
+            formatted_lines.append(f"{role_label}: {content}")
+
+        return "\n".join(formatted_lines)
+
+    def get_last_user_message(self, sender_id: str, skip_last_n: int = 0) -> Optional[str]:
+        """Retrieve the text of the most recent user message, optionally skipping recent N user turns."""
+        if not sender_id:
+            return None
+        with self._lock, self._get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT content FROM conversation_messages
+                WHERE sender_id = ? AND role = 'user'
+                ORDER BY created_at DESC
+                LIMIT ?
+                """,
+                (sender_id, skip_last_n + 1),
+            ).fetchall()
+            if len(rows) > skip_last_n:
+                return rows[skip_last_n]["content"]
+            return None
+
+    def get_last_assistant_message(self, sender_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve the most recent assistant message with module and metadata."""
+        if not sender_id:
+            return None
+        with self._lock, self._get_connection() as conn:
+            row = conn.execute(
+                """
+                SELECT content, module, metadata_json, created_at
+                FROM conversation_messages
+                WHERE sender_id = ? AND role = 'assistant'
+                ORDER BY created_at DESC
+                LIMIT 1
+                """,
+                (sender_id,),
+            ).fetchone()
+            if row:
+                try:
+                    meta = json.loads(row["metadata_json"])
+                except Exception:
+                    meta = {}
+                return {
+                    "content": row["content"],
+                    "module": row["module"],
+                    "metadata": meta,
+                    "created_at": row["created_at"],
+                }
+            return None
+
     def _ensure_session(self, conn: sqlite3.Connection, sender_id: str, now: float) -> None:
         conn.execute(
             """

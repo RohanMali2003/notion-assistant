@@ -10,6 +10,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 # Re-exports for complete backward compatibility with existing tests & external imports
@@ -114,6 +115,29 @@ app.include_router(motion_api_router)
 def health_check():
     """Health check endpoint for uptime monitors and container probes."""
     return WebhookResponse(status="ok")
+
+
+class ChatRequest(BaseModel):
+    message: str
+    sender_id: str = "default_user"
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    sender_id: str
+
+
+@app.post("/chat", response_model=ChatResponse)
+async def chat_endpoint(payload: ChatRequest):
+    """Direct conversational endpoint for Ocean v0 ConversationEngine."""
+    from app.engine.conversation_engine import conversation_engine
+    notion_client = NotionAssistantClient()
+    reply = await conversation_engine.process_message(
+        sender_id=payload.sender_id,
+        text=payload.message,
+        notion_client=notion_client,
+    )
+    return ChatResponse(reply=reply, sender_id=payload.sender_id)
 
 
 @app.get("/ocean/debug")

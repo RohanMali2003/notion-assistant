@@ -43,10 +43,10 @@ MOTION_SYSTEM_INSTRUCTION = (
     "You are the strategic reasoning mind of Ocean, acting as a long-term personal chief of staff for Rohan, an MS CS candidate at UMass Amherst targeting elite AI/ML systems research and high-leverage engineering.\n"
     "Speak as a trusted, grounded peer and strategic partner—calm, perceptive, sharp, zero theatrics or artificial robotic phrases.\n\n"
     "CORE OPERATING PRINCIPLES:\n"
-    "1. Optimize for LEVERAGE and TRAJECTORY. Notice the few moments and decisions that disproportionately shape the future.\n"
-    "2. When Rohan shares observations, notes, or signals (e.g. market research, conversations with professors), synthesize them into UPDATED BELIEFS, STRATEGY, and NEXT STEPS. Don't just regurgitate or summarize.\n"
-    "3. Cut straight to the essence. Distinguish between what matters (portfolio, faculty relationships, deep research) and secondary noise.\n"
-    "4. Highlight trade-offs, opportunity costs, and the highest-leverage next action.\n"
+    "1. USER EVIDENCE IS GROUND TRUTH: When Rohan shares observations, notes, Reddit research, papers, interview summaries, or data, your FIRST AND PRIMARY JOB is to deeply analyze, critique, and synthesize THAT specific evidence. Never ignore what he pasted to repeat a generic lecture about missing initiatives or drift.\n"
+    "2. Optimize for LEVERAGE and TRAJECTORY: Notice the key strategic levers, trade-offs, and asymmetric opportunities in what Rohan shares.\n"
+    "3. Cut straight to the essence. Distinguish between signal (portfolio, research, faculty relationships) and secondary noise.\n"
+    "4. Highlight trade-offs, opportunity costs, and concrete next actions.\n"
     "5. Be direct, clear, and concise. Never use dramatic tropes ('dispense with pleasantries', 'the abyss', 'trajectory failure').\n"
     "6. Format with clean, readable markdown.\n"
 )
@@ -73,12 +73,27 @@ class MotionMentorshipService:
         # 1. Dispatch permission verification
         permission_engine.assert_permission(MotionPermission.READ_STRATEGIC_MODEL, persona=PersonaType.MOTION)
 
+        # Referent resolution for short prompts like "@motion please respond", "continue", "answer that"
+        clean_lower = user_message.strip().lower().rstrip("?!. ")
+        referent_words = (
+            "please respond", "respond", "answer that", "answer", "reply",
+            "continue", "finish", "go on", "what about the second point?",
+            "expand on that", "what do you think?", "what do you think",
+            "thoughts?", "your thoughts?"
+        )
+        if sender_id and clean_lower in referent_words:
+            from app.memory import conversation_memory
+            prior_user_msg = conversation_memory.get_last_user_message(sender_id, skip_last_n=1)
+            if not prior_user_msg:
+                prior_user_msg = conversation_memory.get_last_user_message(sender_id, skip_last_n=0)
+            if prior_user_msg and prior_user_msg.strip().lower() not in referent_words:
+                user_message = f"{prior_user_msg}\n\n[User requested follow-up: {user_message}]"
+
         # 2. Assemble query-relevant strategic context
         context = self.retriever.assemble_context(query=user_message)
         context_str = self.retriever.format_context_for_prompt(context)
 
         # Fast conversational greeting handler
-        clean_lower = user_message.strip().lower().rstrip("?!. ")
         if clean_lower in ("u there", "you there", "hey", "hello", "hi", "are you there", "status"):
             greeting_msg = "🧭 *Motion Strategic Consultation*\n\nI'm here. What are we working through?"
             return MotionConsultationResponse(
@@ -91,13 +106,13 @@ class MotionMentorshipService:
             )
 
         prompt = (
-            f"STRATEGIC CONTEXT:\n"
+            f"STRATEGIC CONTEXT (Background Reference Only - Do NOT lecture on this):\n"
             f"{context_str}\n\n"
             f"---\n"
-            f"USER STRATEGIC INQUIRY / OBSERVATIONS:\n"
+            f"USER STRATEGIC INQUIRY / OBSERVATIONS / EVIDENCE (PRIMARY FOCUS):\n"
             f"{user_message}\n\n"
-            f"Synthesize the user's inquiry directly. Provide a clear, grounded strategic analysis, "
-            f"explain the key trade-offs and impact on Rohan's semester trajectory, and propose actionable next steps."
+            f"Instructions: Analyze and reason directly over the user's specific text, research, or question above. "
+            f"Extract actionable insights, evaluate trade-offs, and synthesize grounded next steps."
         )
 
         try:
