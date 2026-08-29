@@ -988,4 +988,21 @@ class ReferenceStorageAnalysis(BaseModel):
     )
 
 
+class WeeklyVelocityReport(BaseModel):
+    """Structured output schema for Sunday Weekly Velocity & Momentum Digest."""
+    velocity_score: int = Field(default=85, description="Momentum/velocity score out of 100.")
+    verdict: str = Field(default="High Momentum", description="Punchy verdict phrase (e.g. High Momentum, Steady Execution, Rebalancing Needed).")
+    headline: str = Field(default="", description="1-sentence executive summary headline.")
+    tasks_completed_count: int = Field(default=0, description="Count of completed tasks.")
+    tasks_pending_count: int = Field(default=0, description="Count of carryover/pending tasks.")
+    completed_highlights: List[str] = Field(default_factory=list, description="Top milestones and tasks completed this week.")
+    learning_progress: List[str] = Field(default_factory=list, description="Subjects studied, papers digested, and concepts mastered.")
+    leetcode_summary: Optional[str] = Field(default=None, description="LeetCode problems and algorithmic patterns practiced.")
+    bottlenecks: List[str] = Field(default_factory=list, description="Carryover tasks, blocked items, or areas needing attention.")
+    next_week_priorities: List[str] = Field(default_factory=list, description="Top 3 high-leverage focus areas for the upcoming week.")
+    full_digest_markdown: str = Field(default="", description="Full clean formatted text for WhatsApp/Telegram delivery.")
+    notion_page_url: Optional[str] = Field(default=None, description="Link to created Notion Weekly Review page.")
+
+
+
 

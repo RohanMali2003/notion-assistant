@@ -71,8 +71,20 @@ curl -X POST http://localhost:8000/chat \
 
 ---
 
+## ⏰ Automated Cron Jobs
+
+The `cron/` directory provides standalone automated background scripts for alerts and maintenance:
+
+- `python cron/check_reminders.py`: Checks tasks due soon or high priority without due date, sending alerts via WhatsApp / Telegram.
+- `python cron/weekly_digest.py`: Runs the Sunday Velocity Digest evaluating weekly progress and publishing a Notion review page.
+- `python cron/find_duplicates.py`: Scans Notion databases for duplicate pages and tasks.
+- `python cron/cleanup_leetcode.py`: Identifies expired LeetCode tasks and marks them completed.
+
+---
+
 ## 🧪 Testing
 
 ```bash
 pytest
 ```
+
