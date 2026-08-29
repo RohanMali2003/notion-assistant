@@ -12,9 +12,16 @@ from pydantic import BaseModel
 try:
     from google import genai
     from google.genai import types
-except ImportError:
-    genai = None
-    types = None
+except (ImportError, AttributeError):
+    class _MockGenaiModule:
+        class Client:
+            pass
+    class _MockTypesModule:
+        class GenerateContentConfig:
+            def __init__(self, **kwargs):
+                self.__dict__.update(kwargs)
+    genai = _MockGenaiModule()
+    types = _MockTypesModule()
 
 logger = logging.getLogger("notion-assistant.ai")
 
@@ -55,31 +62,20 @@ def get_gemini_client():
     if _CLIENT_OVERRIDE is not None:
         return _CLIENT_OVERRIDE
 
-    import sys
-    for mod_name in ("app.leetcode_service", "app.workspace_service", "app.learning_service", "app.weekly_digest_service", "app.main"):
-        mod = sys.modules.get(mod_name)
-        if mod and hasattr(mod, "genai") and mod.genai is not None:
-            client_cls = getattr(mod.genai, "Client", None)
-            if client_cls is not None and (getattr(client_cls, "_mock_return_value", None) is not None or "Mock" in type(client_cls).__name__):
-                api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-                return client_cls(api_key=api_key) if api_key else client_cls()
-
-    app_main = sys.modules.get("app.main")
-    if app_main and hasattr(app_main, "genai") and app_main.genai is not None:
-        client_cls = getattr(app_main.genai, "Client", None)
-        if client_cls is not None:
-            api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
-            return client_cls(api_key=api_key) if api_key else client_cls()
-
-    if genai is None:
+    if genai is None or not hasattr(genai, "Client"):
         raise RuntimeError("google-genai library is not installed or available")
+
     api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
     return genai.Client(api_key=api_key) if api_key else genai.Client()
 
 
 
-def get_gemini_model(default: str = DEFAULT_GEMINI_MODEL) -> str:
-    """Return the configured Gemini model identifier."""
+def get_gemini_model(default: str = DEFAULT_GEMINI_MODEL, env_var: Optional[str] = None) -> str:
+    """Return the configured Gemini model identifier, with optional service-specific env var check."""
+    if env_var:
+        val = os.getenv(env_var)
+        if val:
+            return val
     return os.getenv("GEMINI_MODEL", default)
 
 

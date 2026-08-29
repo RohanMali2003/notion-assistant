@@ -4,7 +4,36 @@ Provides shared, robust helpers to inspect Notion page objects and build
 Notion block structures without duplication across services.
 """
 
+from datetime import datetime, timezone
+import re
 from typing import Any, Dict, List, Optional
+
+
+def utc_now_iso() -> str:
+    """Return current UTC timestamp in ISO 8601 format."""
+    return datetime.now(timezone.utc).isoformat()
+
+
+def clean_math_and_markdown(text: Optional[str], for_whatsapp: bool = False) -> str:
+    """Clean LaTeX math delimiters ($...$, $$...$$) and normalize markdown asterisks."""
+    if not text:
+        return ""
+
+    # 1. Remove LaTeX math delimiters: $$...$$ -> ... and $...$ -> ...
+    cleaned = re.sub(r"\$\$(.*?)\$\$", r"\1", text)
+    cleaned = re.sub(r"\$([^\$\n]+?)\$", r"\1", cleaned)
+
+    # 2. Normalize markdown bold formatting
+    if for_whatsapp:
+        cleaned = re.sub(r"\*\*\*([^\*\n]+?)\*\*\*", r"*\1*", cleaned)
+        cleaned = re.sub(r"\*\*([^\*\n]+?)\*\*", r"*\1*", cleaned)
+        cleaned = re.sub(r"\*{2,}", "*", cleaned)
+    else:
+        cleaned = re.sub(r"\*\*\*([^\*\n]+?)\*\*\*", r"\1", cleaned)
+        cleaned = re.sub(r"\*\*([^\*\n]+?)\*\*", r"\1", cleaned)
+
+    return cleaned
+
 
 
 # ==========================================

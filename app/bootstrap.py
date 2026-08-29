@@ -96,13 +96,6 @@ class AppContainer:
             return self._overrides["state_store"]
         return self.conversation_memory._store
 
-    @property
-    def task_store(self):
-        if "task_store" in self._overrides:
-            return self._overrides["task_store"]
-        from app.notion_task_store import NotionTaskStore
-        return NotionTaskStore(notion_client=self.notion_client)
-
     def override(self, service_name: str, instance: Any) -> None:
         """Inject a mock/fake service for testing."""
         self._overrides[service_name] = instance

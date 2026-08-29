@@ -32,32 +32,6 @@ def resolve_relative_date_string(
     return resolve_natural_date(date_text, reference_dt=reference_dt)
 
 
-def _calculate_similarity(query: str, target: str) -> float:
-    """Calculate token overlap + SequenceMatcher similarity between query and candidate target."""
-    q_clean = query.strip().lower()
-    t_clean = target.strip().lower()
-
-    if not q_clean or not t_clean:
-        return 0.0
-    if q_clean == t_clean:
-        return 1.0
-    if q_clean in t_clean or t_clean in q_clean:
-        return 0.85 + (0.15 * min(len(q_clean), len(t_clean)) / max(len(q_clean), len(t_clean)))
-
-    # Token set overlap ratio
-    q_words = set(re.findall(r"\w+", q_clean))
-    t_words = set(re.findall(r"\w+", t_clean))
-
-    if not q_words or not t_words:
-        return 0.0
-
-    intersection = q_words.intersection(t_words)
-    overlap_ratio = len(intersection) / float(len(q_words))
-
-    seq_ratio = difflib.SequenceMatcher(None, q_clean, t_clean).ratio()
-    return max(overlap_ratio, seq_ratio)
-
-
 def resolve_ordinal_index(target_title: str) -> Optional[int]:
     """Parse ordinal (first, 2nd, 3rd) or cardinal words (one, two, three) from user target title."""
     clean = target_title.strip().lower()

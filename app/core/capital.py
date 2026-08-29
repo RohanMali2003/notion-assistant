@@ -21,14 +21,11 @@ import tempfile
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
+from app.notion_utils import utc_now_iso
+
 logger = logging.getLogger("notion-assistant.core.capital")
 
 DEFAULT_CAPITAL_PATH = os.path.join("data", "motion", "capital_ledger.json")
-
-
-def utc_now_iso() -> str:
-    """Return current UTC timestamp in ISO 8601 format."""
-    return datetime.now(timezone.utc).isoformat()
 
 
 class CapitalVector(BaseModel):

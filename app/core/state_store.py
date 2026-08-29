@@ -213,6 +213,22 @@ class SQLiteStateStore:
                 })
             return history
 
+    def format_context_prompt(self, sender_id: str, max_turns: int = 4) -> str:
+        """Formats the last N turns as conversational context for Gemini prompts."""
+        turns = self.get_history(sender_id, max_turns=max_turns)
+        if not turns:
+            return ""
+
+        formatted_lines = []
+        for turn in turns:
+            role_label = "User" if turn["role"] == "user" else "Assistant"
+            content = turn.get("content", "")
+            if len(content) > 300:
+                content = content[:300] + "..."
+            formatted_lines.append(f"{role_label}: {content}")
+
+        return "\n".join(formatted_lines)
+
     def _ensure_session(self, conn: sqlite3.Connection, sender_id: str, now: float) -> None:
         conn.execute(
             """

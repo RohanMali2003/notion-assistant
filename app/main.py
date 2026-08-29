@@ -13,21 +13,7 @@ from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
 # Re-exports for complete backward compatibility with existing tests & external imports
-try:
-    from google import genai
-    from google.genai import types
-except (ImportError, AttributeError):
-    class _MockGenaiModule:
-        class Client:
-            pass
-    class _MockTypesModule:
-        class GenerateContentConfig:
-            def __init__(self, **kwargs):
-                self.__dict__.update(kwargs)
-    genai = _MockGenaiModule()
-    types = _MockTypesModule()
-
-from app.ai import get_gemini_client, get_gemini_model
+from app.ai import genai, get_gemini_client, get_gemini_model, types
 from app.config import settings
 from app.dispatcher import (
     execute_module_action,

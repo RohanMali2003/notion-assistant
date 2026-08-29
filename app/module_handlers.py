@@ -25,9 +25,6 @@ from app.schemas import (
     WorkspaceEntryItem,
 )
 
-logger = logging.getLogger("notion-assistant.module_handlers")
-
-
 def _get_app_main_fn(name: str, fallback: Any) -> Any:
     """Helper to retrieve patched functions from app.main during unit testing."""
     import sys

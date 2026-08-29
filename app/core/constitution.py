@@ -14,14 +14,11 @@ import tempfile
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
+from app.notion_utils import utc_now_iso
+
 logger = logging.getLogger("notion-assistant.core.constitution")
 
 DEFAULT_CONSTITUTION_PATH = os.path.join("data", "motion", "constitution.json")
-
-
-def utc_now_iso() -> str:
-    """Return current UTC timestamp in ISO 8601 format."""
-    return datetime.now(timezone.utc).isoformat()
 
 
 class StrategicConstitution(BaseModel):

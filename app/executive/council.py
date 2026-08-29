@@ -13,12 +13,9 @@ from app.executive.coach import CoachEvaluation
 from app.executive.devils_advocate import DevilsAdvocateEvaluation
 from app.executive.investment_advisor import InvestmentEvaluation
 from app.executive.operations_manager import OperationsEvaluation
+from app.notion_utils import utc_now_iso
 
 logger = logging.getLogger("notion-assistant.executive.council")
-
-
-def utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
 
 
 class ExecutiveCouncilDeliberation(BaseModel):

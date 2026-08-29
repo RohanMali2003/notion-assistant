@@ -6,15 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
-try:
-    from google import genai
-except (ImportError, AttributeError):
-    class _MockGenaiModule:
-        class Client:
-            pass
-    genai = _MockGenaiModule()
-
-from app.ai import DEFAULT_GEMINI_MODEL, generate_text, get_gemini_client, get_genai_types
+from app.ai import DEFAULT_GEMINI_MODEL, generate_text, genai, get_gemini_client, get_gemini_model, get_genai_types
 from app.config import settings
 from app.neetcode_data import (
     classify_leetcode_track,
@@ -36,11 +28,6 @@ logger = logging.getLogger(__name__)
 
 
 LEETCODE_GRAPHQL_URL = "https://leetcode.com/graphql"
-
-
-def get_gemini_model() -> str:
-    """Return the Gemini model identifier for LeetCode code review."""
-    return os.getenv("GEMINI_LEETCODE_MODEL", os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL))
 
 
 

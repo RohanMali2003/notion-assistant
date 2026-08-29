@@ -19,6 +19,7 @@ import threading
 from typing import Any, Dict, List, Optional, Tuple
 import uuid
 
+from app.notion_utils import utc_now_iso
 from app.schemas import (
     AmbientTriageAnalysis,
     CompoundingAsset,
@@ -32,11 +33,6 @@ from app.schemas import (
 logger = logging.getLogger("notion-assistant.executive.runtime")
 
 DEFAULT_DB_PATH = os.path.join("data", "ocean.db")
-
-
-def utc_now_iso() -> str:
-    """Return current UTC timestamp in ISO format."""
-    return datetime.now(timezone.utc).isoformat()
 
 
 class ExecutiveRuntime:

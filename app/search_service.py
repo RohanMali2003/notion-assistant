@@ -43,25 +43,6 @@ SECOND_BRAIN_ANSWER_SYSTEM_INSTRUCTION = (
 )
 
 
-def _extract_page_title(page: Dict[str, Any]) -> str:
-    """Extract plain text title from a Notion page."""
-    props = page.get("properties", {})
-    for _, prop_val in props.items():
-        if isinstance(prop_val, dict) and prop_val.get("type") == "title":
-            title_list = prop_val.get("title", [])
-            if title_list:
-                return "".join(t.get("plain_text", "") for t in title_list).strip()
-    return "Untitled Page"
-
-
-def _extract_page_url(page: Dict[str, Any]) -> str:
-    """Extract clean Notion URL from page dictionary."""
-    url = page.get("url", "")
-    if not url and page.get("id"):
-        clean_id = page["id"].replace("-", "")
-        return f"https://www.notion.so/{clean_id}"
-    return url
-
 
 def _extract_page_snippet(page: Dict[str, Any], notion_client: NotionAssistantClient) -> str:
     """Extract summary property or first block contents from Notion page."""

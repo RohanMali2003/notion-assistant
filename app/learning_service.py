@@ -4,7 +4,7 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 import httpx
 
-from app.ai import DEFAULT_GEMINI_MODEL, get_gemini_client, get_genai_types
+from app.ai import DEFAULT_GEMINI_MODEL, get_gemini_client, get_gemini_model, get_genai_types
 from app.notion_client import NotionAssistantClient
 from app.notifier import send_notification
 from app.schemas import (
@@ -21,94 +21,9 @@ logger = logging.getLogger(__name__)
 
 
 
-def get_gemini_model() -> str:
-    """Return the Gemini model identifier for grounding synthesis."""
-    return os.getenv("GEMINI_GROUNDING_MODEL", os.getenv("GEMINI_MODEL", DEFAULT_GEMINI_MODEL))
-
-
-
 
 # --- Step 2: Link Verification & Resource Type Inference ---
-
-def verify_link_liveness(url: str, timeout: float = 6.0) -> Tuple[bool, Optional[int], Optional[str]]:
-    """Perform a live HEAD request (or GET fallback if HEAD is blocked) to verify link liveness.
-
-    Returns (is_valid, status_code, error_message).
-    Only 2xx and 3xx statuses are treated as valid.
-    """
-    if not url or not url.startswith(("http://", "https://")):
-        logger.warning("Dropped invalid URL format: %s", url)
-        return False, None, "Invalid URL scheme"
-
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/120.0.0.0 Safari/537.36"
-        )
-    }
-
-    try:
-        with httpx.Client(timeout=timeout, follow_redirects=True, headers=headers) as client:
-            try:
-                head_resp = client.head(url)
-                status = head_resp.status_code
-                if 200 <= status < 400:
-                    return True, status, None
-                # If HEAD is blocked or method not allowed (400, 403, 405), fallback to GET
-                if status in (400, 403, 405):
-                    get_resp = client.get(url)
-                    status = get_resp.status_code
-                    if 200 <= status < 400:
-                        return True, status, None
-                    logger.warning("Dropped link %s: GET returned status %s", url, status)
-                    return False, status, f"HTTP {status}"
-                else:
-                    logger.warning("Dropped link %s: HEAD returned status %s", url, status)
-                    return False, status, f"HTTP {status}"
-            except (httpx.RequestError, httpx.HTTPStatusError) as req_err:
-                # Attempt GET fallback on connection/request error with HEAD
-                try:
-                    get_resp = client.get(url)
-                    status = get_resp.status_code
-                    if 200 <= status < 400:
-                        return True, status, None
-                    logger.warning("Dropped link %s: GET fallback returned status %s", url, status)
-                    return False, status, f"HTTP {status}"
-                except Exception as get_err:
-                    logger.warning("Dropped link %s: Unreachable (%s)", url, get_err)
-                    return False, None, str(get_err)
-    except Exception as exc:
-        logger.warning("Dropped link %s: Exception during check (%s)", url, exc)
-        return False, None, str(exc)
-
-
-def infer_resource_type(url: str, title: str = "") -> ResourceTypeLiteral:
-    """Infer resource type (Article/Video/Docs/Paper) from URL and title."""
-    url_lower = url.lower()
-    title_lower = title.lower()
-
-    # Video detection
-    video_domains = ["youtube.com", "youtu.be", "vimeo.com", "twitch.tv", "loom.com", "coursera.org", "udemy.com"]
-    if any(vd in url_lower for vd in video_domains) or "video" in title_lower or "lecture" in title_lower:
-        return "Video"
-
-    # Paper detection
-    paper_indicators = ["arxiv.org", "doi.org", "ieee.org", "acm.org", "semanticscholar.org", "nature.com", "biorxiv.org", "openreview.net"]
-    if any(pi in url_lower for pi in paper_indicators) or url_lower.endswith(".pdf") or "paper" in title_lower or "thesis" in title_lower:
-        return "Paper"
-
-    # Docs detection
-    docs_indicators = [
-        "docs.", "documentation", "readthedocs.io", "manual",
-        "developer.mozilla.org", "rust-lang.org/book", "devdocs.io",
-        "/docs/", "/documentation/", "/manual/", "/tutorial/", "tutorial", "guide", "handbook", "reference"
-    ]
-    if any(di in url_lower for di in docs_indicators) or "documentation" in title_lower or "official guide" in title_lower or "tutorial" in title_lower or "guide" in title_lower:
-        return "Docs"
-
-    # Default to Article
-    return "Article"
+from app.core.web_reader import infer_resource_type, verify_link_liveness
 
 
 # --- Step 1: Gemini Grounding Curriculum Compiler ---

@@ -20,11 +20,7 @@ from app.core.capital import CapitalLedgerState, CapitalTransaction, CapitalVect
 from app.core.constitution import StrategicConstitution
 from app.core.portfolio import PortfolioPosition, StrategicPortfolio
 from app.executive.council import ExecutiveCouncilDeliberation
-
-
-def utc_now_iso() -> str:
-    """Return current UTC timestamp in ISO 8601 format."""
-    return datetime.now(timezone.utc).isoformat()
+from app.notion_utils import utc_now_iso
 
 
 class MotionIdentity(BaseModel):

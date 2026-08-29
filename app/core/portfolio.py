@@ -18,14 +18,11 @@ import tempfile
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
+from app.notion_utils import utc_now_iso
+
 logger = logging.getLogger("notion-assistant.core.portfolio")
 
 DEFAULT_PORTFOLIO_PATH = os.path.join("data", "motion", "portfolio.json")
-
-
-def utc_now_iso() -> str:
-    """Return current UTC timestamp in ISO 8601 format."""
-    return datetime.now(timezone.utc).isoformat()
 
 
 class PortfolioPosition(BaseModel):

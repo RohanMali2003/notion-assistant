@@ -26,10 +26,7 @@ def send_notification(
 
     Supports explicit `to_phone` / `chat_id` or flexible single `target` parameter.
     """
-    import sys
-    app_main = sys.modules.get("app.main")
     result: Dict[str, Any] = {}
-
     phone = to_phone
     tg_id = chat_id
 
@@ -43,12 +40,7 @@ def send_notification(
 
     if phone:
         try:
-            if whatsapp_client is not None:
-                wa = whatsapp_client
-            elif app_main and hasattr(app_main, "WhatsAppAssistantClient"):
-                wa = app_main.WhatsAppAssistantClient()
-            else:
-                wa = WhatsAppAssistantClient()
+            wa = whatsapp_client or WhatsAppAssistantClient()
             if preview_url:
                 wa.send_message(to=phone, text=text, preview_url=True)
             else:
@@ -62,12 +54,7 @@ def send_notification(
 
     if tg_id:
         try:
-            if telegram_client is not None:
-                tg = telegram_client
-            elif app_main and hasattr(app_main, "TelegramAssistantClient"):
-                tg = app_main.TelegramAssistantClient()
-            else:
-                tg = TelegramAssistantClient()
+            tg = telegram_client or TelegramAssistantClient()
             tg.send_message(text=text, chat_id=str(tg_id))
             logger.info("Notification sent via Telegram to chat_id=%s", tg_id)
             result["telegram"] = "success"

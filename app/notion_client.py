@@ -24,6 +24,7 @@ from app.notion_utils import (
     create_quote_block,
     create_rich_text,
     create_todo_block,
+    clean_math_and_markdown,
     extract_page_due_date,
     extract_page_priority,
     extract_page_status,
@@ -68,27 +69,6 @@ class NotionValidationError(ValueError):
     def __init__(self, message: str, property_name: Optional[str] = None):
         super().__init__(message)
         self.property_name = property_name
-
-
-def clean_math_and_markdown(text: Optional[str], for_whatsapp: bool = False) -> str:
-    """Clean LaTeX math delimiters ($...$, $$...$$) and normalize markdown asterisks."""
-    if not text:
-        return ""
-
-    # 1. Remove LaTeX math delimiters: $$...$$ -> ... and $...$ -> ...
-    cleaned = re.sub(r"\$\$(.*?)\$\$", r"\1", text)
-    cleaned = re.sub(r"\$([^\$\n]+?)\$", r"\1", cleaned)
-
-    # 2. Normalize markdown bold formatting
-    if for_whatsapp:
-        cleaned = re.sub(r"\*\*\*([^\*\n]+?)\*\*\*", r"*\1*", cleaned)
-        cleaned = re.sub(r"\*\*([^\*\n]+?)\*\*", r"*\1*", cleaned)
-        cleaned = re.sub(r"\*{2,}", "*", cleaned)
-    else:
-        cleaned = re.sub(r"\*\*\*([^\*\n]+?)\*\*\*", r"\1", cleaned)
-        cleaned = re.sub(r"\*\*([^\*\n]+?)\*\*", r"\1", cleaned)
-
-    return cleaned
 
 
 class TaskDict(dict):
@@ -267,25 +247,11 @@ class NotionAssistantClient:
         """Constructs child paragraph blocks: 1st block is the core thesis, followed by full text paragraphs."""
         blocks: List[Dict[str, Any]] = []
 
-        def make_paragraph_block(text_content: str) -> Dict[str, Any]:
-            return {
-                "object": "block",
-                "type": "paragraph",
-                "paragraph": {
-                    "rich_text": [
-                        {
-                            "type": "text",
-                            "text": {"content": text_content}
-                        }
-                    ]
-                }
-            }
-
         # 1. First block: One-sentence core thesis
         if core_thesis and core_thesis.strip():
             thesis_clean = core_thesis.strip()
             for i in range(0, len(thesis_clean), 2000):
-                blocks.append(make_paragraph_block(thesis_clean[i:i + 2000]))
+                blocks.append(create_paragraph_block(thesis_clean[i:i + 2000]))
 
         # 2. Following blocks: Full text content
         if content and content.strip():
@@ -293,13 +259,13 @@ class NotionAssistantClient:
             for line in lines:
                 line_str = line.strip()
                 if not line_str:
-                    blocks.append(make_paragraph_block(""))
+                    blocks.append(create_paragraph_block(""))
                     continue
                 for i in range(0, len(line_str), 2000):
-                    blocks.append(make_paragraph_block(line_str[i:i + 2000]))
+                    blocks.append(create_paragraph_block(line_str[i:i + 2000]))
 
         if not blocks:
-            blocks.append(make_paragraph_block(""))
+            blocks.append(create_paragraph_block(""))
 
         return blocks
 
@@ -1155,45 +1121,15 @@ class NotionAssistantClient:
         time_complexity: Optional[str] = None,
         space_complexity: Optional[str] = None,
         is_optimal: bool = True,
-        review_text: str = "",
+        review_text: Optional[str] = None,
         testing_questions: Optional[List[str]] = None,
         code: Optional[str] = None,
+        problem_title: Optional[str] = None,
+        difficulty: Optional[str] = None,
+        patterns: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
         """Constructs Notion child blocks for LeetCode problem review log."""
         blocks: List[Dict[str, Any]] = []
-
-        def make_paragraph(text_content: str) -> Dict[str, Any]:
-            return {
-                "object": "block",
-                "type": "paragraph",
-                "paragraph": {
-                    "rich_text": [
-                        {"type": "text", "text": {"content": text_content[:2000]}}
-                    ]
-                }
-            }
-
-        def make_heading_2(text_content: str) -> Dict[str, Any]:
-            return {
-                "object": "block",
-                "type": "heading_2",
-                "heading_2": {
-                    "rich_text": [
-                        {"type": "text", "text": {"content": text_content[:2000]}}
-                    ]
-                }
-            }
-
-        def make_bullet_item(text_content: str) -> Dict[str, Any]:
-            return {
-                "object": "block",
-                "type": "bulleted_list_item",
-                "bulleted_list_item": {
-                    "rich_text": [
-                        {"type": "text", "text": {"content": text_content[:2000]}}
-                    ]
-                }
-            }
 
         # 1. Summary Callout Block
         verdict_str = verdict or "Evaluated"
@@ -1217,26 +1153,26 @@ class NotionAssistantClient:
 
         # 2. Review Breakdown
         if review_text and review_text.strip():
-            blocks.append(make_heading_2("Analysis & Complexity Review"))
+            blocks.append(create_heading_block("Analysis & Complexity Review", level=2))
             for paragraph in review_text.strip().split("\n\n"):
                 clean_p = clean_math_and_markdown(paragraph.strip(), for_whatsapp=False)
                 if not clean_p:
                     continue
                 for i in range(0, len(clean_p), 2000):
-                    blocks.append(make_paragraph(clean_p[i:i + 2000]))
+                    blocks.append(create_paragraph_block(clean_p[i:i + 2000]))
 
         # 3. Targeted Testing Questions
         if testing_questions:
-            blocks.append(make_heading_2("Targeted Testing & Logic Questions"))
+            blocks.append(create_heading_block("Targeted Testing & Logic Questions", level=2))
             for q in testing_questions:
                 clean_q = clean_math_and_markdown(q.strip().lstrip("•-*0123456789. "), for_whatsapp=False)
                 if clean_q:
                     for i in range(0, len(clean_q), 2000):
-                        blocks.append(make_bullet_item(clean_q[i:i + 2000]))
+                        blocks.append(create_bullet_block(clean_q[i:i + 2000]))
 
         # 4. Submitted Solution Code
         if code and code.strip():
-            blocks.append(make_heading_2("Submitted Solution"))
+            blocks.append(create_heading_block("Submitted Solution", level=2))
             clean_code = code.strip()
             # Notion code blocks have 2000 character limit per rich_text element
             code_text_chunks = [
