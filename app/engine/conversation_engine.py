@@ -367,6 +367,80 @@ class ConversationEngine:
                 logger.error("query_finances tool error: %s", exc)
                 return f"Error querying finances: {str(exc)}"
 
+        def ingest_url(url: str, user_comment: Optional[str] = None) -> str:
+            """Scrape, digest, and store an external web page, article, or ArXiv paper into Notion notes.
+
+            Args:
+                url: The web URL or paper link to digest.
+                user_comment: Optional user notes or comment on the link.
+            """
+            try:
+                from app.url_digest_service import execute_url_digest_pipeline
+                res = execute_url_digest_pipeline(
+                    url=url,
+                    user_comment=user_comment,
+                    notion_client=self._get_notion_client(),
+                )
+                return f"Digested and saved '{res.get('title', url)}' to Notes:\n{res.get('summary', '')}"
+            except Exception as exc:
+                logger.error("ingest_url tool error: %s", exc)
+                return f"Error digesting URL: {str(exc)}"
+
+        def review_leetcode(problem_title: str, solution_code: Optional[str] = None) -> str:
+            """Review a LeetCode problem solution from GitHub or direct code, evaluate Big-O, and record in Notion.
+
+            Args:
+                problem_title: Problem name or number (e.g. 'Two Sum', 'Course Schedule').
+                solution_code: Optional direct code snippet to analyze.
+            """
+            try:
+                from app.leetcode_service import analyze_leetcode_solution
+                return analyze_leetcode_solution(
+                    problem_title=problem_title,
+                    solution_code=solution_code,
+                    notion_client=self._get_notion_client(),
+                )
+            except Exception as exc:
+                logger.error("review_leetcode tool error: %s", exc)
+                return f"Error reviewing LeetCode: {str(exc)}"
+
+        def create_study_plan(
+            topic: str,
+            duration_weeks: int = 4,
+            target_depth: str = "Deep Technical Dive",
+        ) -> str:
+            """Generate a structured multi-week course syllabus, milestones, and reading list in Notion.
+
+            Args:
+                topic: Subject or topic to study (e.g. 'Distributed Consensus', 'GPU CUDA Programming').
+                duration_weeks: Number of weeks for the study plan (default 4).
+                target_depth: Depth of curriculum (e.g. 'Introductory', 'Deep Technical Dive', 'Exam Prep').
+            """
+            try:
+                from app.learning_service import generate_study_plan
+                return generate_study_plan(
+                    topic=topic,
+                    duration_weeks=duration_weeks,
+                    target_depth=target_depth,
+                    notion_client=self._get_notion_client(),
+                )
+            except Exception as exc:
+                logger.error("create_study_plan tool error: %s", exc)
+                return f"Error creating study plan: {str(exc)}"
+
+        def undo_last_action() -> str:
+            """Undo, rollback, or revert the most recent task creation, update, or workspace mutation."""
+            try:
+                from app.rollback_service import execute_rollback
+                res = execute_rollback(
+                    sender_id=getattr(self, "_current_sender_id", "default_user"),
+                    notion_client=self._get_notion_client(),
+                )
+                return res.get("reply_text", "Rolled back last action.")
+            except Exception as exc:
+                logger.error("undo_last_action tool error: %s", exc)
+                return f"Error rolling back last action: {str(exc)}"
+
         # Register tools in map
         self._tool_registry = {
             "search_workspace": search_workspace,
@@ -378,6 +452,10 @@ class ConversationEngine:
             "create_note": create_note,
             "log_expense": log_expense,
             "query_finances": query_finances,
+            "ingest_url": ingest_url,
+            "review_leetcode": review_leetcode,
+            "create_study_plan": create_study_plan,
+            "undo_last_action": undo_last_action,
         }
 
     def get_tool_callables(self) -> List[Callable[..., Any]]:
@@ -411,6 +489,7 @@ class ConversationEngine:
             return "Please provide a message."
 
         clean_text = text.strip()
+        self._current_sender_id = sender_id
 
         # Update active Notion client if provided
         if notion_client:
@@ -427,6 +506,7 @@ class ConversationEngine:
         for turn in history[:-1]:  # exclude the one we just added
             role_tag = "User" if turn["role"] == "user" else "Assistant"
             history_lines.append(f"{role_tag}: {turn['content']}")
+
 
         history_context = "\n".join(history_lines) if history_lines else "No previous turns in this session."
 

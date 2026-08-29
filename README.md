@@ -24,10 +24,15 @@ Ocean is a personal assistant and second-brain intelligence that operates as a d
 | `complete_task(task_id_or_title)` | Mark a task as completed |
 | `update_task(task_id_or_title, status, priority, due_date)` | Update task status, priority, or due date |
 | `create_note(title, content, target_document)` | Append notes or logs to Notion pages |
+| `ingest_url(url, user_comment)` | Scrape external web pages/ArXiv papers and store takeaways |
+| `review_leetcode(problem_title, code)` | Review algorithmic patterns, Big-O, and sync to LeetCode Log |
+| `create_study_plan(topic, duration_weeks)` | Generate a structured multi-week syllabus & milestones in Notion |
+| `undo_last_action()` | Rollback or revert the most recent task creation, update, or mutation |
 | `log_expense(amount, description, category, currency)` | Record transactions in the ledger |
 | `query_finances(query_type)` | Calculate cash runway and balance metrics |
 
 ---
+
 
 ## 🚀 Quickstart
 
