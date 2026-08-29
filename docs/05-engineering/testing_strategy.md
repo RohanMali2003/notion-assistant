@@ -1,6 +1,6 @@
 # Engineering: Testing Strategy
 
-Ocean's test suite enforces system invariants, double-entry mathematical parity, schema extraction accuracy, and runtime resilience across 350+ automated tests.
+Ocean's test suite enforces system invariants, double-entry mathematical parity, schema extraction accuracy, and runtime resilience across 357 automated tests.
 
 ---
 
@@ -16,7 +16,7 @@ Ocean's testing strategy prioritizes **Invariant Verification**:
 
 ```mermaid
 graph TD
-    Suite["Ocean Test Suite (350+ Tests)"] --> T1["1. Invariant Tests (Constitution & Capital)"]
+    Suite["Ocean Test Suite (357 Tests)"] --> T1["1. Invariant Tests (Constitution & Capital)"]
     Suite --> T2["2. Mathematical Tests (Ledger & Forecast)"]
     Suite --> T3["3. Deliberation Tests (Chief of Staff & Council)"]
     Suite --> T4["4. Schema & Parser Tests (Gemini Extraction)"]

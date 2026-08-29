@@ -23,7 +23,7 @@ notion-assistant/
 │   │   ├── portfolio.py         # Tier 2 Strategic Portfolio & drift engine
 │   │   ├── event_bus.py         # Asynchronous in-process pub/sub event bus
 │   │   ├── state_store.py       # Thread-safe SQLite persistent state store
-│   │   ├── pipeline.py          # Invariant validation pipelines
+│   │   ├── web_reader.py        # Centralized URL extraction, link verification & web ingestion
 │   │   └── logging.py           # Structured JSON logger & context propagation
 │   │
 │   ├── executive/               # Tier 3 Executive Advisory Suite
@@ -59,10 +59,14 @@ notion-assistant/
 │   │   ├── rollback_service.py     # Mutation audit stack & instant undo
 │   │   ├── compound_service.py     # Multi-step compound intent engine
 │   │   ├── graph_memory_service.py # SQLite Knowledge Graph & memory governance
+│   │   ├── search_service.py       # Second Brain cross-database search
+│   │   ├── url_digest_service.py   # 1-Tap URL drop & synthesis service
+│   │   ├── weekly_digest_service.py# Weekly executive review & briefing compiler
 │   │   ├── leetcode_service.py     # LeetCode GraphQL & LeetHub review engine
-│   │   ├── learning_service.py     # Grounded study plan compiler (link verification)
+│   │   ├── learning_service.py     # Grounded study plan compiler
 │   │   ├── matcher.py              # 3-Tier entity resolution (RapidFuzz + MiniLM)
 │   │   ├── notion_client.py        # Resilient Notion API client with backoff
+│   │   ├── notion_utils.py         # Canonical Notion block formatting & math cleaner
 │   │   ├── whatsapp_client.py      # WhatsApp Cloud API & 24h template client
 │   │   └── telegram_client.py      # Telegram Bot API client
 │   │
@@ -76,7 +80,7 @@ notion-assistant/
 │   ├── audit_database_ids.py    # Notion DB ID validator
 │   └── setup_finances_workspace.py # Finances 2.0 schema bootstrapper
 │
-├── tests/                       # Test Suite (350+ unit, integration & invariant tests)
+├── tests/                       # Test Suite (357 unit, integration & invariant tests)
 ├── docs/                        # Complete System Documentation (Ocean v5.0)
 ├── requirements.txt             # Production Python dependencies
 └── Procfile                     # Web process definition for Render
