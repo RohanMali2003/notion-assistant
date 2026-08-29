@@ -8,6 +8,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from app.config import settings
+from app.core.event_bus import event_bus
 from app.core.logging import get_logger
 
 logger = get_logger("ocean.bootstrap")
@@ -21,8 +22,9 @@ class AppContainer:
         self._conversation_memory = None
         self._whatsapp_client = None
         self._telegram_client = None
-        self._graph_memory = None
-        self._finance_ledger = None
+        self._task_repo = None
+        self._workspace_repo = None
+        self._finance_repo = None
         self._overrides: Dict[str, Any] = {}
 
     @property
@@ -66,28 +68,36 @@ class AppContainer:
         return self._telegram_client
 
     @property
-    def graph_memory(self):
-        if "graph_memory" in self._overrides:
-            return self._overrides["graph_memory"]
-        if self._graph_memory is None:
-            from app.graph_memory_service import GraphMemoryService
-            self._graph_memory = GraphMemoryService()
-        return self._graph_memory
+    def task_repo(self):
+        if "task_repo" in self._overrides:
+            return self._overrides["task_repo"]
+        if self._task_repo is None:
+            from app.repositories.task_repository import NotionTaskRepository
+            self._task_repo = NotionTaskRepository(self.notion_client)
+        return self._task_repo
 
     @property
-    def finance_ledger(self):
-        if "finance_ledger" in self._overrides:
-            return self._overrides["finance_ledger"]
-        if self._finance_ledger is None:
-            from app.finance.ledger import FinanceLedger
-            self._finance_ledger = FinanceLedger()
-        return self._finance_ledger
+    def workspace_repo(self):
+        if "workspace_repo" in self._overrides:
+            return self._overrides["workspace_repo"]
+        if self._workspace_repo is None:
+            from app.repositories.workspace_repository import NotionWorkspaceRepository
+            self._workspace_repo = NotionWorkspaceRepository(self.notion_client)
+        return self._workspace_repo
+
+    @property
+    def finance_repo(self):
+        if "finance_repo" in self._overrides:
+            return self._overrides["finance_repo"]
+        if self._finance_repo is None:
+            from app.repositories.finance_repository import SQLiteFinanceRepository
+            self._finance_repo = SQLiteFinanceRepository()
+        return self._finance_repo
 
     @property
     def event_bus(self):
         if "event_bus" in self._overrides:
             return self._overrides["event_bus"]
-        from app.core.event_bus import event_bus
         return event_bus
 
     @property
@@ -101,9 +111,9 @@ class AppContainer:
         self._overrides[service_name] = instance
 
     def reset_overrides(self) -> None:
-        """Clear all test overrides."""
+        """Clear all testing overrides."""
         self._overrides.clear()
 
 
-# Global bootstrap container instance
+# Global Singleton Container instance
 container = AppContainer()

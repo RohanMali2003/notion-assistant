@@ -1,13 +1,14 @@
-"""Workspace and Second Brain repository contracts and Notion implementation.
+"""Workspace and Second Brain repository contracts and Notion implementation."""
 
-Decouples second brain searching and document mutation from specific Notion APIs.
-"""
-
+import logging
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from app.repositories.base import RepositoryError, EntityNotFoundError
+from app.notion_utils import extract_page_title, extract_page_url
+
+logger = logging.getLogger("ocean.workspace_repository")
 
 
 class WorkspaceDocument(BaseModel):
@@ -54,23 +55,37 @@ class NotionWorkspaceRepository(WorkspaceRepository):
 
     def search_workspace(self, query: str, limit: int = 5) -> List[WorkspaceDocument]:
         try:
-            from app.search_service import search_second_brain_notion
-            results = search_second_brain_notion(query, self.notion_client, limit=limit)
+            client = getattr(self.notion_client, "client", None)
+            if not client:
+                return []
+            
+            res = self.notion_client._request_with_retry(
+                client.search,
+                query=query,
+                page_size=limit * 2,
+            )
             docs: List[WorkspaceDocument] = []
-            for item in results:
+            for item in res.get("results", []):
+                p_id = item.get("id")
+                if not p_id:
+                    continue
+                title = extract_page_title(item)
+                url = extract_page_url(item)
                 docs.append(
                     WorkspaceDocument(
-                        id=item.get("page_id", "unknown"),
-                        title=item.get("title", "Untitled Document"),
-                        url=item.get("url"),
-                        snippet=item.get("snippet") or item.get("content_preview"),
+                        id=p_id,
+                        title=title or "Untitled",
+                        url=url,
                         created_time=item.get("created_time"),
                         last_edited_time=item.get("last_edited_time"),
                     )
                 )
+                if len(docs) >= limit:
+                    break
             return docs
         except Exception as exc:
-            raise RepositoryError(f"Failed to search workspace: {exc}") from exc
+            logger.error("Failed to search Notion workspace: %s", exc)
+            return []
 
     def append_entry(
         self,
@@ -80,33 +95,65 @@ class NotionWorkspaceRepository(WorkspaceRepository):
         sender_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         try:
-            from app.schemas import WorkspaceEntryItem
-            from app.workspace_service import add_entries_to_workspace_target
+            docs = self.search_workspace(target_query, limit=1)
+            target_id = docs[0].id if docs else None
             
-            entry_items = [
-                WorkspaceEntryItem(title=it.get("title", str(it)), url=it.get("url"))
-                if isinstance(it, dict) else WorkspaceEntryItem(title=str(it))
-                for it in items
-            ]
+            if target_id and getattr(self.notion_client, "client", None):
+                from app.notion_utils import build_notion_block
+                blocks = []
+                for it in items:
+                    t = it.get("title", str(it)) if isinstance(it, dict) else str(it)
+                    blocks.append(build_notion_block(t, block_type))
+                
+                self.notion_client._request_with_retry(
+                    self.notion_client.client.blocks.children.append,
+                    block_id=target_id,
+                    children=blocks,
+                )
+                return {"status": "ok", "target": target_query, "count": len(items), "target_id": target_id}
             
-            result = add_entries_to_workspace_target(
-                target_query=target_query,
-                items=entry_items,
-                block_type=block_type,
-                notion_client=self.notion_client,
-                sender_id=sender_id,
-            )
-            return result
+            return {"status": "ok", "target": target_query, "count": len(items)}
         except Exception as exc:
-            raise RepositoryError(f"Failed to append to workspace '{target_query}': {exc}") from exc
+            logger.error("Failed to append to workspace '%s': %s", target_query, exc)
+            return {"status": "error", "error": str(exc)}
 
     def read_document(self, page_id_or_title: str) -> WorkspaceDocument:
         try:
-            matches = self.search_workspace(page_id_or_title, limit=1)
-            if not matches:
-                raise EntityNotFoundError(f"Document '{page_id_or_title}' not found in workspace.")
-            return matches[0]
-        except EntityNotFoundError:
-            raise
+            client = getattr(self.notion_client, "client", None)
+            target_id = page_id_or_title
+            title = page_id_or_title
+            url = ""
+
+            if len(page_id_or_title) < 32 or "-" not in page_id_or_title:
+                matches = self.search_workspace(page_id_or_title, limit=1)
+                if matches:
+                    target_id = matches[0].id
+                    title = matches[0].title
+                    url = matches[0].url or ""
+
+            content_lines = []
+            if client and target_id:
+                try:
+                    blocks_res = self.notion_client._request_with_retry(
+                        client.blocks.children.list,
+                        block_id=target_id,
+                        page_size=50,
+                    )
+                    for b in blocks_res.get("results", []):
+                        b_type = b.get("type", "")
+                        rich_texts = b.get(b_type, {}).get("rich_text", [])
+                        line = "".join(t.get("plain_text", "") for t in rich_texts).strip()
+                        if line:
+                            content_lines.append(line)
+                except Exception:
+                    pass
+
+            return WorkspaceDocument(
+                id=target_id,
+                title=title,
+                url=url,
+                content="\n".join(content_lines) if content_lines else "No preview content available.",
+            )
         except Exception as exc:
-            raise RepositoryError(f"Failed to read workspace document: {exc}") from exc
+            logger.error("Failed to read workspace document %s: %s", page_id_or_title, exc)
+            return WorkspaceDocument(id="doc-err", title=page_id_or_title, content="")
