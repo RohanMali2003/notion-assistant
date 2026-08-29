@@ -15,24 +15,38 @@ def utc_now_iso() -> str:
 
 
 def clean_math_and_markdown(text: Optional[str], for_whatsapp: bool = False) -> str:
-    """Clean LaTeX math delimiters ($...$, $$...$$) and normalize markdown asterisks."""
+    """Clean LaTeX math delimiters and format markdown for WhatsApp or standard markdown."""
     if not text:
         return ""
 
     # 1. Remove LaTeX math delimiters: $$...$$ -> ... and $...$ -> ...
-    cleaned = re.sub(r"\$\$(.*?)\$\$", r"\1", text)
+    cleaned = re.sub(r"\$\$(.*?)\$\$", r"\1", text, flags=re.DOTALL)
     cleaned = re.sub(r"\$([^\$\n]+?)\$", r"\1", cleaned)
 
-    # 2. Normalize markdown bold formatting
     if for_whatsapp:
+        # Convert Markdown headings (# H1, ## H2, ### H3, #### H4) to WhatsApp bold: *Heading*
+        cleaned = re.sub(r"^[ \t]*#{1,6}\s*(.+?)\s*$", r"*\1*", cleaned, flags=re.MULTILINE)
+
+        # Convert Markdown horizontal rules (---, ***, ___) to empty line
+        cleaned = re.sub(r"^[ \t]*[-*_]{3,}\s*$", "", cleaned, flags=re.MULTILINE)
+
+        # Convert Markdown links [Title](URL) to Title: URL
+        cleaned = re.sub(r"\[([^\]]+)\]\((https?://[^\)]+)\)", r"\1: \2", cleaned)
+
+        # Normalize bold: ***text*** or **text** -> *text*
         cleaned = re.sub(r"\*\*\*([^\*\n]+?)\*\*\*", r"*\1*", cleaned)
         cleaned = re.sub(r"\*\*([^\*\n]+?)\*\*", r"*\1*", cleaned)
-        cleaned = re.sub(r"\*{2,}", "*", cleaned)
-    else:
-        cleaned = re.sub(r"\*\*\*([^\*\n]+?)\*\*\*", r"\1", cleaned)
-        cleaned = re.sub(r"\*\*([^\*\n]+?)\*\*", r"\1", cleaned)
 
-    return cleaned
+        # Clean excessive asterisks (**** -> *)
+        cleaned = re.sub(r"\*{2,}", "*", cleaned)
+
+        # Clean multiple blank lines into max 2
+        cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    else:
+        cleaned = re.sub(r"\*\*\*([^\*\n]+?)\*\*\*", r"**\1**", cleaned)
+
+    return cleaned.strip()
+
 
 
 

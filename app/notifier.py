@@ -42,21 +42,25 @@ def send_notification(
 
     if phone:
         try:
+            from app.notion_client import clean_math_and_markdown
+            wa_text = clean_math_and_markdown(text, for_whatsapp=True)
+
             wa = whatsapp_client or WhatsAppAssistantClient()
             if card is not None and hasattr(wa, "send_card"):
                 wa.send_card(to=phone, card=card)
             elif buttons and hasattr(wa, "send_interactive_buttons"):
-                wa.send_interactive_buttons(to=phone, body_text=text, buttons=buttons)
+                wa.send_interactive_buttons(to=phone, body_text=wa_text, buttons=buttons)
             elif preview_url:
-                wa.send_message(to=phone, text=text, preview_url=True)
+                wa.send_message(to=phone, text=wa_text, preview_url=True)
             else:
-                wa.send_message(to=phone, text=text)
+                wa.send_message(to=phone, text=wa_text)
 
             logger.info("Notification sent via WhatsApp to %s", phone)
             result["whatsapp"] = "success"
         except Exception as wa_err:
             logger.error("Failed to send notification via WhatsApp to %s: %s", phone, wa_err)
             result["whatsapp"] = f"error: {wa_err}"
+
 
     if tg_id:
         try:

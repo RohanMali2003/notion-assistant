@@ -1,0 +1,18 @@
+title: 'Auto-Captured Failure: Hello Ocean, how are you today?'
+captured_at: '2026-08-29T17:49:59.292053+00:00'
+turn_id: turn_1788025799292
+sender_id: bench_user_replay
+failure_reason: 'Execution Error: turn status was ''error'''
+latency_ms: 44.5
+turns:
+- role: user
+  content: Hello Ocean, how are you today?
+- role: user
+  content: Hello Ocean, how are you today?
+  tools_called: []
+  developer_traces:
+  - 'User message: Hello Ocean, how are you today?'
+  - 'Turn execution exception: Client() takes no arguments'
+- role: assistant
+  content: 'I encountered an issue processing your request: Client() takes no arguments'
+  status: error
