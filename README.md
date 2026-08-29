@@ -272,11 +272,16 @@ notion-assistant/
 │   ├── cleanup_leetcode.py      # Spaced repetition practice status cleaner
 │   ├── find_duplicates.py       # Fuzzy duplicate audit & cleanup reporter
 │   └── weekly_digest.py         # Automated Sunday velocity digest runner
-├── docs/
-│   ├── ocean_motion_spec.md     # Ocean Motion foundation specification
-│   ├── motion_v2_spec.md        # Motion v2 automated evidence & drift specification
-│   └── motion_v3_spec.md        # Motion v3 predictive trajectory & Socratic spec
-├── tests/                       # Test suite (350 unit, integration & invariant tests)
+├── docs/                        # Complete system architecture, user guides & ADRs
+│   ├── 00-introduction/         # Philosophy, principles & glossary
+│   ├── 01-product/              # Interaction models & design goals
+│   ├── 02-architecture/         # Event flows, execution pipelines & persistence
+│   ├── 03-capabilities/         # Capabilities (Executive, CRM, Finances, Memory, Tasks)
+│   ├── 04-user_guide/           # Operator cookbook, daily workflows & weekly reviews
+│   ├── 05-engineering/          # Data model, testing strategy & deployment
+│   ├── 06-adrs/                 # Architecture Decision Records (001-006)
+│   └── 07-future/               # Roadmap, open questions & research
+├── tests/                       # Test suite (359 unit, integration & invariant tests)
 │   ├── test_constitution.py     # Tier 1 constitution invariant tests
 │   ├── test_capital.py          # Capital accounting ledger tests
 │   ├── test_portfolio.py        # Strategic portfolio & allocation drift tests
