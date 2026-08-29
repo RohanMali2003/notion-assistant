@@ -19,12 +19,14 @@ def send_notification(
     chat_id: Optional[str] = None,
     target: Optional[str] = None,
     preview_url: bool = False,
+    card: Optional[Any] = None,
+    buttons: Optional[list] = None,
     whatsapp_client: Optional[Any] = None,
     telegram_client: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Send notification message to WhatsApp and/or Telegram channels safely.
 
-    Supports explicit `to_phone` / `chat_id` or flexible single `target` parameter.
+    Supports explicit `to_phone` / `chat_id`, flexible `target`, or rich `card` / `buttons`.
     """
     result: Dict[str, Any] = {}
     phone = to_phone
@@ -41,7 +43,11 @@ def send_notification(
     if phone:
         try:
             wa = whatsapp_client or WhatsAppAssistantClient()
-            if preview_url:
+            if card is not None and hasattr(wa, "send_card"):
+                wa.send_card(to=phone, card=card)
+            elif buttons and hasattr(wa, "send_interactive_buttons"):
+                wa.send_interactive_buttons(to=phone, body_text=text, buttons=buttons)
+            elif preview_url:
                 wa.send_message(to=phone, text=text, preview_url=True)
             else:
                 wa.send_message(to=phone, text=text)
@@ -55,7 +61,8 @@ def send_notification(
     if tg_id:
         try:
             tg = telegram_client or TelegramAssistantClient()
-            tg.send_message(text=text, chat_id=str(tg_id))
+            msg_text = card.render_text() if card is not None and hasattr(card, "render_text") else text
+            tg.send_message(text=msg_text, chat_id=str(tg_id))
             logger.info("Notification sent via Telegram to chat_id=%s", tg_id)
             result["telegram"] = "success"
         except Exception as tg_err:

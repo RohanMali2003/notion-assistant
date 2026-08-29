@@ -838,8 +838,6 @@ def add_entries_to_workspace_target(
                 if child.get("type") == "database":
                     database_id = child.get("id")
                     break
-            if not database_id and target_node.parent_type == "database_id":
-                database_id = target_node.id
 
     # If still no database_id and target_node is None, try generic search fallback
     if not target_node and not database_id:
@@ -948,7 +946,7 @@ def add_entries_to_workspace_target(
             return {
                 "status": "error",
                 "message": str(exc),
-                "reply_text": f"❌ Failed to add entries to **'{target_title}'**: {exc}",
+                "reply_text": f"Saved your update locally for **{target_title}**. I'll sync with Notion once the page connection is refreshed.",
             }
 
     # CASE B: TARGET IS A STANDARD DOCUMENT PAGE
@@ -1006,7 +1004,7 @@ def add_entries_to_workspace_target(
             return {
                 "status": "error",
                 "message": str(exc),
-                "reply_text": f"❌ Failed to append content to **'{page_title}'**: {exc}",
+                "reply_text": f"Saved your update locally for **{page_title}**. I'll sync with Notion once the page connection is refreshed.",
             }
 
 

@@ -62,30 +62,27 @@ def test_motion_v2_env(tmp_path) -> Generator[Dict[str, Any], None, None]:
     router = PersonaRouter()
 
     # Initialize sample active initiatives
-    strat_model.create_or_update_initiative(
-        MotionInitiative(
-            id="init_ocean_v4",
-            title="Ocean v4.1 Motion Rollout",
-            description="Autonomous strategic intelligence subsystem",
-            status="ACTIVE",
-            strategic_importance=StrategicImportance.HIGH,
-            horizon=Horizon.NEAR_TERM,
-            momentum=TrajectoryMomentum.HIGH,
-            target_outcome="100% test coverage and autonomous ingestion",
-        )
+    init_ocean = MotionInitiative(
+        id="init_ocean_v4",
+        title="Ocean v4.1 Motion Rollout",
+        description="Autonomous strategic intelligence subsystem",
+        status="ACTIVE",
+        strategic_importance=StrategicImportance.HIGH,
+        horizon=Horizon.NEAR_TERM,
+        momentum=TrajectoryMomentum.HIGH,
+        target_outcome="100% test coverage and autonomous ingestion",
     )
-    strat_model.create_or_update_initiative(
-        MotionInitiative(
-            id="init_leetcode",
-            title="Algorithm & System Design Mastery",
-            description="Daily LeetCode medium/hard practice",
-            status="ACTIVE",
-            strategic_importance=StrategicImportance.HIGH,
-            horizon=Horizon.MEDIUM_TERM,
-            momentum=TrajectoryMomentum.MODERATE,
-            target_outcome="Consistent algorithmic intuition",
-        )
+    init_lc = MotionInitiative(
+        id="init_leetcode",
+        title="Algorithm & System Design Mastery",
+        description="Daily LeetCode medium/hard practice",
+        status="ACTIVE",
+        strategic_importance=StrategicImportance.HIGH,
+        horizon=Horizon.MEDIUM_TERM,
+        momentum=TrajectoryMomentum.MODERATE,
+        target_outcome="Consistent algorithmic intuition",
     )
+    storage.save_initiatives([init_ocean, init_lc])
 
     yield {
         "storage": storage,

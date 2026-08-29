@@ -122,6 +122,23 @@ class SQLiteStateStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_idempotency_expires
                     ON idempotency_records(expires_at);
+
+                CREATE TABLE IF NOT EXISTS daily_missions (
+                    sender_id TEXT PRIMARY KEY,
+                    mission_text TEXT NOT NULL,
+                    status TEXT DEFAULT 'active',
+                    created_at REAL NOT NULL,
+                    updated_at REAL NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS active_workflows (
+                    sender_id TEXT PRIMARY KEY,
+                    workflow_type TEXT NOT NULL,
+                    step TEXT NOT NULL,
+                    state_json TEXT NOT NULL,
+                    created_at REAL NOT NULL,
+                    expires_at REAL NOT NULL
+                );
                 """
             )
             conn.commit()
@@ -539,6 +556,112 @@ class SQLiteStateStore:
             )
 
     # -------------------------------------------------------------------------
+    # Daily Missions & Active Workflow Sessions
+    # -------------------------------------------------------------------------
+
+    def set_daily_mission(self, sender_id: str, mission_text: str, status: str = "active") -> None:
+        """Store or update the sender's overarching daily mission."""
+        if not sender_id or not mission_text:
+            return
+        now = time.time()
+        with self._lock, self._get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO daily_missions (sender_id, mission_text, status, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(sender_id) DO UPDATE SET
+                    mission_text = excluded.mission_text,
+                    status = excluded.status,
+                    updated_at = excluded.updated_at
+                """,
+                (sender_id, mission_text.strip(), status, now, now),
+            )
+
+    def get_daily_mission(self, sender_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve the current daily mission for sender."""
+        if not sender_id:
+            return None
+        with self._lock, self._get_connection() as conn:
+            row = conn.execute(
+                "SELECT mission_text, status, created_at, updated_at FROM daily_missions WHERE sender_id = ?",
+                (sender_id,),
+            ).fetchone()
+            if row:
+                return {
+                    "mission_text": row["mission_text"],
+                    "status": row["status"],
+                    "created_at": row["created_at"],
+                    "updated_at": row["updated_at"],
+                }
+            return None
+
+    def clear_daily_mission(self, sender_id: str) -> None:
+        if not sender_id:
+            return
+        with self._lock, self._get_connection() as conn:
+            conn.execute("DELETE FROM daily_missions WHERE sender_id = ?", (sender_id,))
+
+    def set_active_workflow(
+        self,
+        sender_id: str,
+        workflow_type: str,
+        step: str,
+        state_data: Dict[str, Any],
+        ttl_seconds: int = 1800,
+    ) -> None:
+        """Store active multi-turn workflow state."""
+        if not sender_id:
+            return
+        now = time.time()
+        expires_at = now + ttl_seconds
+        state_str = json.dumps(state_data, ensure_ascii=False)
+        with self._lock, self._get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO active_workflows (sender_id, workflow_type, step, state_json, created_at, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(sender_id) DO UPDATE SET
+                    workflow_type = excluded.workflow_type,
+                    step = excluded.step,
+                    state_json = excluded.state_json,
+                    created_at = excluded.created_at,
+                    expires_at = excluded.expires_at
+                """,
+                (sender_id, workflow_type, step, state_str, now, expires_at),
+            )
+
+    def get_active_workflow(self, sender_id: str) -> Optional[Dict[str, Any]]:
+        """Retrieve active workflow if not expired."""
+        if not sender_id:
+            return None
+        now = time.time()
+        with self._lock, self._get_connection() as conn:
+            row = conn.execute(
+                "SELECT workflow_type, step, state_json, expires_at FROM active_workflows WHERE sender_id = ?",
+                (sender_id,),
+            ).fetchone()
+            if not row:
+                return None
+            if row["expires_at"] < now:
+                conn.execute("DELETE FROM active_workflows WHERE sender_id = ?", (sender_id,))
+                return None
+            try:
+                state = json.loads(row["state_json"])
+            except Exception:
+                state = {}
+            return {
+                "workflow_type": row["workflow_type"],
+                "step": row["step"],
+                "state": state,
+            }
+
+    def clear_active_workflow(self, sender_id: str) -> None:
+        if not sender_id:
+            return
+        with self._lock, self._get_connection() as conn:
+            conn.execute("DELETE FROM active_workflows WHERE sender_id = ?", (sender_id,))
+
+    # -------------------------------------------------------------------------
     # Clear / Maintenance
     # -------------------------------------------------------------------------
 
@@ -550,6 +673,8 @@ class SQLiteStateStore:
                 conn.execute("DELETE FROM query_states WHERE sender_id = ?", (sender_id,))
                 conn.execute("DELETE FROM pending_menus WHERE sender_id = ?", (sender_id,))
                 conn.execute("DELETE FROM mutation_history WHERE sender_id = ?", (sender_id,))
+                conn.execute("DELETE FROM daily_missions WHERE sender_id = ?", (sender_id,))
+                conn.execute("DELETE FROM active_workflows WHERE sender_id = ?", (sender_id,))
             else:
                 conn.execute("DELETE FROM conversation_messages")
                 conn.execute("DELETE FROM conversation_sessions")
@@ -557,3 +682,5 @@ class SQLiteStateStore:
                 conn.execute("DELETE FROM pending_menus")
                 conn.execute("DELETE FROM mutation_history")
                 conn.execute("DELETE FROM idempotency_records")
+                conn.execute("DELETE FROM daily_missions")
+                conn.execute("DELETE FROM active_workflows")

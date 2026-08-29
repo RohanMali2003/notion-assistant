@@ -24,6 +24,7 @@ from app.schemas import (
     TaskActionAnalysis,
     TaskActionType,
     TaskAnalysis,
+    WorkspaceEntryItem,
 )
 from app.search_service import execute_second_brain_search_pipeline
 from app.url_digest_service import (
@@ -36,26 +37,37 @@ from app.weekly_digest_service import execute_weekly_digest_pipeline
 logger = logging.getLogger("notion-assistant.dispatcher")
 
 
+from app.core.cards import Card, CardAction, CardSection
+from app.core.interaction_policy import interaction_policy, VerbosityLevel
+
+
 async def handle_pending_menu_reply(
     sender_id: str,
     text: str,
     notion_client: NotionAssistantClient,
 ) -> Optional[str]:
-    """Check if user text resolves a pending interactive disambiguation menu."""
+    """Check if user text or button tap resolves a pending interactive disambiguation menu."""
     pending_menu = conversation_memory.get_pending_menu(sender_id)
     if not pending_menu:
         return None
 
     clean = text.strip().lower()
     idx = None
-    if clean in ("1", "1st", "first", "option 1", "choice 1", "#1"):
+    if clean in ("1", "1st", "first", "option 1", "choice 1", "#1", "menu_choice_0", "choice_0", "btn_0", "btn_choice_0"):
         idx = 0
-    elif clean in ("2", "2nd", "second", "option 2", "choice 2", "#2"):
+    elif clean in ("2", "2nd", "second", "option 2", "choice 2", "#2", "menu_choice_1", "choice_1", "btn_1", "btn_choice_1"):
         idx = 1
-    elif clean in ("3", "3rd", "third", "option 3", "choice 3", "#3"):
+    elif clean in ("3", "3rd", "third", "option 3", "choice 3", "#3", "menu_choice_2", "choice_2", "btn_2", "btn_choice_2"):
         idx = 2
 
     candidates = pending_menu.get("candidates", [])
+    if idx is None:
+        for c_idx, c in enumerate(candidates):
+            c_title = c.get("title", "").strip().lower()
+            if c_title and (clean == c_title or clean in c_title or c.get("page_id") == clean):
+                idx = c_idx
+                break
+
     if idx is not None and 0 <= idx < len(candidates):
         selected_item = candidates[idx]
         conversation_memory.clear_pending_menu(sender_id)
@@ -86,6 +98,85 @@ async def handle_pending_menu_reply(
             elif action_type == TaskActionType.DELETE_TASK:
                 notion_client.client.pages.update(page_id=page_id, archived=True)
                 return f"🗑️ Selected **#{idx+1}**: Archived **[{task_title}]({task_url})**!"
+
+    return None
+
+
+async def handle_active_workflow_reply(
+    sender_id: str,
+    text: str,
+    notion_client: NotionAssistantClient,
+) -> Optional[Any]:
+    """Check if user text or button tap advances an active multi-turn workflow."""
+    workflow = conversation_memory.get_active_workflow(sender_id)
+    if not workflow:
+        return None
+
+    clean = text.strip().lower()
+    wf_type = workflow.get("workflow_type")
+    step = workflow.get("step")
+    state = workflow.get("state", {})
+
+    if wf_type == "OPPORTUNITY_WORKFLOW":
+        if step == "AWAITING_DRAFT_ACTION":
+            if clean in ("btn_email", "email", "draft", "yes", "draft email"):
+                conversation_memory.set_active_workflow(
+                    sender_id=sender_id,
+                    workflow_type=wf_type,
+                    step="AWAITING_SCHEDULE",
+                    state_data=state,
+                )
+                target_name = state.get("target_name", "Contact")
+                card = Card(
+                    header="Email Draft Ready",
+                    subtitle=f"Follow-up for {target_name}",
+                    sections=[
+                        CardSection(
+                            title="Draft Preview",
+                            content=f"Hi {target_name},\n\nThank you for our conversation earlier today. I would love to connect this week to discuss next steps.\n\nBest regards,\nOcean",
+                        )
+                    ],
+                    actions=[
+                        CardAction(id="btn_schedule_9am", label="Send 9 AM", is_primary=True),
+                        CardAction(id="btn_schedule_2pm", label="Send 2 PM"),
+                        CardAction(id="btn_dismiss", label="Dismiss"),
+                    ],
+                    footer="Select schedule time",
+                )
+                return card
+            elif clean in ("btn_dismiss", "dismiss", "ignore", "cancel"):
+                conversation_memory.clear_active_workflow(sender_id)
+                return "Opportunity workflow dismissed."
+
+        elif step == "AWAITING_SCHEDULE":
+            if clean in ("btn_schedule_9am", "btn_schedule_2pm", "9 am", "2 pm", "schedule"):
+                time_slot = "9:00 AM" if "9" in clean else "2:00 PM"
+                target_name = state.get("target_name", "Contact")
+                try:
+                    if notion_client.client:
+                        notion_client.add_task(f"Send follow-up email to {target_name} ({time_slot})")
+                except Exception:
+                    pass
+
+                conversation_memory.clear_active_workflow(sender_id)
+                card = Card(
+                    header="Workflow Completed",
+                    subtitle="Reminder Scheduled",
+                    sections=[
+                        CardSection(
+                            title=None,
+                            content=f"Follow-up task created for tomorrow at *{time_slot}*.",
+                            badge="⏰",
+                        )
+                    ],
+                    actions=[
+                        CardAction(id="today", label="View Today", is_primary=True),
+                    ],
+                )
+                return card
+            elif clean in ("btn_dismiss", "dismiss", "cancel"):
+                conversation_memory.clear_active_workflow(sender_id)
+                return "Workflow dismissed."
 
     return None
 
@@ -167,6 +258,31 @@ async def process_incoming_text_message(
         conversation_memory.add_assistant_message(sender_id, pending_menu_reply, module="TASK_ACTION")
         return None
 
+    # 2.5 Check for Active Multi-Turn Workflow reply
+    workflow_reply = await handle_active_workflow_reply(sender_id, text, notion_client)
+    if workflow_reply:
+        if isinstance(workflow_reply, Card):
+            send_notification(
+                text=workflow_reply.render_text(),
+                card=workflow_reply,
+                to_phone=to_phone,
+                chat_id=chat_id,
+                whatsapp_client=whatsapp_client,
+                telegram_client=telegram_client,
+            )
+            conversation_memory.add_assistant_message(sender_id, workflow_reply.render_text(), module="WORKFLOW")
+            return workflow_reply.render_text()
+        else:
+            send_notification(
+                str(workflow_reply),
+                to_phone=to_phone,
+                chat_id=chat_id,
+                whatsapp_client=whatsapp_client,
+                telegram_client=telegram_client,
+            )
+            conversation_memory.add_assistant_message(sender_id, str(workflow_reply), module="WORKFLOW")
+            return str(workflow_reply)
+
     # 3. Check for Motion Persona Routing (@motion or motion:)
     if persona_router.is_motion_invoked(text):
         conversation_memory.add_user_message(sender_id, text)
@@ -187,14 +303,204 @@ async def process_incoming_text_message(
 
     # 3.5 Check for Instant Deterministic Fast-Paths (0ms LLM Latency)
     clean_lower = text.strip().lower().rstrip(".!?")
-    if clean_lower in ("today", "todays tasks", "today's tasks", "what's due today", "what is due today", "what's on my plate", "what is on my plate", "today tasks"):
+
+    # Daily Mission Fast-Paths
+    if clean_lower.startswith("mission:") or clean_lower.startswith("today's mission:"):
+        mission_body = text.split(":", 1)[1].strip()
+        conversation_memory.set_daily_mission(sender_id, mission_body)
+        card = Card(
+            header="Daily Mission Locked",
+            sections=[
+                CardSection(title=None, content=f"🎯 *{mission_body}*", badge="🔥")
+            ],
+            actions=[
+                CardAction(id="today", label="View Today", is_primary=True),
+                CardAction(id="btn_runway", label="Runway"),
+            ],
+            footer="Stay focused on the lead domino",
+        )
+        send_notification(
+            card.render_text(),
+            card=card,
+            to_phone=to_phone,
+            chat_id=chat_id,
+            whatsapp_client=whatsapp_client,
+            telegram_client=telegram_client,
+        )
+        conversation_memory.add_assistant_message(sender_id, card.render_text(), module="MISSION")
+        return card.render_text()
+
+    if clean_lower in ("mission", "today's mission", "daily mission", "my mission"):
+        mission_record = conversation_memory.get_daily_mission(sender_id)
+        if mission_record:
+            m_text = mission_record["mission_text"]
+            card = Card(
+                header="Today's Mission",
+                sections=[CardSection(title=None, content=f"🎯 *{m_text}*", badge="🔥")],
+                actions=[CardAction(id="today", label="Today Focus", is_primary=True)],
+            )
+            msg = card.render_text()
+        else:
+            msg = "🎯 *No active mission set for today.*\nReply with `mission: <your goal>` to lock one in."
+        send_notification(msg, to_phone=to_phone, chat_id=chat_id, whatsapp_client=whatsapp_client, telegram_client=telegram_client)
+        conversation_memory.add_assistant_message(sender_id, msg, module="MISSION")
+        return msg
+
+    # Opportunity Detection / Proactive Workflow Trigger
+    if any(kw in clean_lower for kw in ("met prof", "met professor", "spoke with prof", "spoke with professor")) and not clean_lower.startswith("query"):
+        conversation_memory.add_user_message(sender_id, text)
+        # Extract name
+        words = text.split()
+        target_name = "Professor"
+        for idx, w in enumerate(words):
+            if w.lower() in ("prof", "prof.", "professor") and idx + 1 < len(words):
+                target_name = f"Prof. {words[idx+1].strip(',.!?')}"
+                break
+
+        conversation_memory.set_active_workflow(
+            sender_id=sender_id,
+            workflow_type="OPPORTUNITY_WORKFLOW",
+            step="AWAITING_DRAFT_ACTION",
+            state_data={"target_name": target_name, "raw_text": text},
+        )
+        card = Card(
+            header="Opportunity Detected",
+            subtitle=target_name,
+            confidence=0.96,
+            sections=[
+                CardSection(
+                    title="Relationship / Leverage",
+                    content=f"Captured connection with *{target_name}*.\nRecommended Next Step: Draft follow-up email.",
+                    badge="🤝",
+                )
+            ],
+            actions=[
+                CardAction(id="btn_email", label="Email Draft", is_primary=True),
+                CardAction(id="btn_dismiss", label="Dismiss"),
+            ],
+            footer="Ocean Executive Assistant",
+        )
+        send_notification(
+            card.render_text(),
+            card=card,
+            to_phone=to_phone,
+            chat_id=chat_id,
+            whatsapp_client=whatsapp_client,
+            telegram_client=telegram_client,
+        )
+        conversation_memory.add_assistant_message(sender_id, card.render_text(), module="OPPORTUNITY")
+        return card.render_text()
+
+    # Runway & Cash Flow Fast-Path
+    if clean_lower in ("runway", "explain runway", "my runway", "cash runway", "runway status", "how long will my money last", "burn rate"):
+        conversation_memory.add_user_message(sender_id, text)
+        from app.finance_service import _query_service
+        q_res = _query_service.query("explain runway")
+        reply_text = q_res.get("reply_text", "🧭 *Runway Intelligence:* Cash flow calculations up to date.")
+        card = Card(
+            header="Cash Runway Radar",
+            sections=[CardSection(title=None, content=reply_text, badge="💳")],
+            actions=[
+                CardAction(id="today", label="View Today", is_primary=True),
+                CardAction(id="balance sheet", label="Balance Sheet"),
+            ],
+            footer="Finances 2.0 Double-Entry Ledger",
+        )
+        send_notification(
+            card.render_text(),
+            card=card,
+            to_phone=to_phone,
+            chat_id=chat_id,
+            whatsapp_client=whatsapp_client,
+            telegram_client=telegram_client,
+        )
+        conversation_memory.add_assistant_message(sender_id, card.render_text(), module="FINANCE")
+        return card.render_text()
+
+    # Balance Sheet & Capital Fast-Path
+    if clean_lower in ("balance sheet", "capital balance", "my balance sheet", "show balance sheet", "net worth", "capital ledger", "assets vs liabilities"):
+        conversation_memory.add_user_message(sender_id, text)
+        from app.executive.runtime import executive_runtime
+        reply_text = executive_runtime.format_balance_sheet()
+        card = Card(
+            header="Compounding Balance Sheet",
+            sections=[CardSection(title=None, content=reply_text)],
+            actions=[
+                CardAction(id="runway", label="View Runway", is_primary=True),
+                CardAction(id="today", label="Today Focus"),
+            ],
+            footer="Ocean Capital Assets",
+        )
+        send_notification(
+            card.render_text(),
+            card=card,
+            to_phone=to_phone,
+            chat_id=chat_id,
+            whatsapp_client=whatsapp_client,
+            telegram_client=telegram_client,
+        )
+        conversation_memory.add_assistant_message(sender_id, card.render_text(), module="EXECUTIVE")
+        return card.render_text()
+
+    # Finances Natural Logging Fast-Path (e.g. "finances: i have 1030 cash + 1000 on forex card...")
+    if clean_lower.startswith("finances:") or clean_lower.startswith("finance:"):
+        conversation_memory.add_user_message(sender_id, text)
+        fin_body = text.split(":", 1)[1].strip()
+        from app.workspace_service import add_entries_to_workspace_target
+        append_res = await run_in_threadpool(
+            add_entries_to_workspace_target,
+            target_query="Finances for UMass Fall ‘26",
+            items=[WorkspaceEntryItem(title=fin_body)],
+            block_type="bulleted_list_item",
+            notion_client=notion_client,
+            sender_id=sender_id,
+        )
+        card = Card(
+            header="Finances & Capital",
+            sections=[
+                CardSection(title="Logged Entry", content=f"📝 *{fin_body}*", badge="💳"),
+                CardSection(title="Destination", content="📌 Notion: *Finances for UMass Fall ‘26*"),
+            ],
+            actions=[
+                CardAction(id="runway", label="View Runway", is_primary=True),
+                CardAction(id="balance sheet", label="Balance Sheet"),
+            ],
+            footer="Finances 2.0 Ledger & Workspace",
+        )
+        send_notification(
+            card.render_text(),
+            card=card,
+            to_phone=to_phone,
+            chat_id=chat_id,
+            whatsapp_client=whatsapp_client,
+            telegram_client=telegram_client,
+        )
+        conversation_memory.add_assistant_message(sender_id, card.render_text(), module="FINANCE")
+        return card.render_text()
+
+    if clean_lower in ("today", "todays tasks", "today's tasks", "what's due today", "what is due today", "what's on my plate", "what is on my plate", "today tasks", "attention", "today's attention"):
         conversation_memory.add_user_message(sender_id, text)
         fast_result = TaskAnalysis(intent="QUERY_TODAY")
-        reply_text = await execute_module_action("TASKS", fast_result, text, notion_client, sender_id=sender_id)
-        if reply_text:
-            send_notification(reply_text, to_phone=to_phone, chat_id=chat_id, whatsapp_client=whatsapp_client, telegram_client=telegram_client)
-            conversation_memory.add_assistant_message(sender_id, reply_text, module="TASKS")
-        return reply_text
+        raw_reply = await execute_module_action("TASKS", fast_result, text, notion_client, sender_id=sender_id)
+        
+        mission_rec = conversation_memory.get_daily_mission(sender_id)
+        sections = []
+        if mission_rec:
+            sections.append(CardSection(title="Daily Mission", content=f"🎯 *{mission_rec['mission_text']}*", badge="🔥"))
+        sections.append(CardSection(title="Active Priorities", content=raw_reply))
+        
+        card = Card(
+            header="Today's Attention",
+            sections=sections,
+            actions=[
+                CardAction(id="runway", label="Runway", is_primary=True),
+                CardAction(id="balance sheet", label="Balance Sheet"),
+            ],
+            footer="Ocean Executive Radar",
+        )
+        send_notification(card.render_text(), card=card, to_phone=to_phone, chat_id=chat_id, whatsapp_client=whatsapp_client, telegram_client=telegram_client)
+        conversation_memory.add_assistant_message(sender_id, card.render_text(), module="TASKS")
+        return card.render_text()
 
     if clean_lower in ("undo", "undo that", "revert", "revert that", "cancel last action", "undo last task"):
         conversation_memory.add_user_message(sender_id, text)
@@ -211,7 +517,6 @@ async def process_incoming_text_message(
         "what am i forgetting", "what is slipping", "what's slipping", "slipping",
         "what deserves attention", "what should i focus on", "lead domino", "focus",
         "what should i kill", "what to kill", "what should i drop", "prune",
-        "balance sheet", "capital balance", "my balance sheet", "show balance sheet",
         "agenda", "show agenda", "battle plan", "strategic agenda",
         "crm", "opportunities", "show opportunities", "pipeline", "show crm",
         "assets", "show assets", "asset ledger", "compounding assets",
@@ -239,7 +544,7 @@ async def process_incoming_text_message(
     if module in ("MIND", "LEARNING", "LEETCODE", "DOCUMENT_APPEND", "EXECUTIVE"):
         background_tasks.add_task(graph_memory.extract_and_index_entities_from_text, text, module)
 
-    # 6. Asynchronous Background Pipelines
+    # Asynchronous Background Pipelines
     if module == "LEARNING":
         send_notification(
             "Building your study plan...",
@@ -329,4 +634,5 @@ async def process_incoming_text_message(
     except Exception as exc:
         logger.error("Failed to execute module action for module=%s: %s", module, exc)
         raise
+
 

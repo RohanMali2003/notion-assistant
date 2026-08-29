@@ -26,6 +26,7 @@ from app.motion.schemas import (
     DecisionJournalEntry,
     EvidenceItem,
     ExecutiveBriefing,
+    Horizon,
     HumanOverride,
     InitiativeMilestone,
     MotionConclusion,
@@ -36,6 +37,8 @@ from app.motion.schemas import (
     MotionWeeklyReview,
     ScenarioSimulationResult,
     StrategicDriftReport,
+    StrategicImportance,
+    TrajectoryMomentum,
 )
 from app.motion.spec import DEFAULT_MOTION_DATA_DIR
 
@@ -194,8 +197,53 @@ class MotionStorage:
 
     # --- Initiatives ---
     def load_initiatives(self) -> List[MotionInitiative]:
-        """Load all strategic initiatives."""
+        """Load all strategic initiatives, auto-seeding core baseline initiatives if empty."""
         raw_list = self._read_json_safe(self.initiatives_file, [])
+        if not raw_list:
+            default_initiatives = [
+                MotionInitiative(
+                    id="init_umass_research",
+                    title="Secure Elite Systems Research / RA Position",
+                    description="Build high-trust faculty relationships (Prof. Berger, Moss) and secure systems lab placement.",
+                    status="ACTIVE",
+                    strategic_importance=StrategicImportance.CRITICAL,
+                    horizon=Horizon.MEDIUM_TERM,
+                    momentum=TrajectoryMomentum.HIGH,
+                    target_outcome="Funded or independent study research role in systems/compilers lab.",
+                ),
+                MotionInitiative(
+                    id="init_ocean_systems",
+                    title="Build Ocean & Systems Portfolio into Flagship Artifacts",
+                    description="Production-grade autonomous agent architecture and distributed systems implementations.",
+                    status="ACTIVE",
+                    strategic_importance=StrategicImportance.CRITICAL,
+                    horizon=Horizon.MEDIUM_TERM,
+                    momentum=TrajectoryMomentum.HIGH,
+                    target_outcome="Compelling systems portfolio with demonstrable performance.",
+                ),
+                MotionInitiative(
+                    id="init_coursework_mastery",
+                    title="Maintain Academic Distinction in Core Coursework",
+                    description="Master core distributed systems and architecture coursework (4.0 target).",
+                    status="ACTIVE",
+                    strategic_importance=StrategicImportance.HIGH,
+                    horizon=Horizon.MEDIUM_TERM,
+                    momentum=TrajectoryMomentum.MODERATE,
+                    target_outcome="Consistent distinction and conceptual mastery.",
+                ),
+                MotionInitiative(
+                    id="init_runway_visa",
+                    title="Safeguard Health, Financial Runway & Visa Stability",
+                    description="Maintain 6+ month liquid cash runway buffer ($2K+), biological stamina, and immigration compliance.",
+                    status="ACTIVE",
+                    strategic_importance=StrategicImportance.HIGH,
+                    horizon=Horizon.LONG_TERM,
+                    momentum=TrajectoryMomentum.HIGH,
+                    target_outcome="Zero financial distress and sustained deep work capacity.",
+                ),
+            ]
+            self.save_initiatives(default_initiatives)
+            return default_initiatives
         return [MotionInitiative.model_validate(item) for item in raw_list]
 
     def save_initiatives(self, initiatives: List[MotionInitiative]) -> None:

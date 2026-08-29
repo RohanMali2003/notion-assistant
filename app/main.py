@@ -190,6 +190,28 @@ def _extract_whatsapp_event(payload: Dict[str, Any]) -> Dict[str, Any]:
                         text = msg.get("text", {}).get("body", "") if isinstance(msg.get("text"), dict) else str(msg.get("text", ""))
                         return {"sender": sender, "type": "text", "text": text}
 
+                    if msg_type == "interactive":
+                        interactive = msg.get("interactive", {})
+                        i_type = interactive.get("type")
+                        if i_type == "button_reply":
+                            reply = interactive.get("button_reply", {})
+                            return {
+                                "sender": sender,
+                                "type": "button_reply",
+                                "button_id": reply.get("id"),
+                                "text": reply.get("id"),
+                                "button_title": reply.get("title"),
+                            }
+                        elif i_type == "list_reply":
+                            reply = interactive.get("list_reply", {})
+                            return {
+                                "sender": sender,
+                                "type": "list_reply",
+                                "list_id": reply.get("id"),
+                                "text": reply.get("id"),
+                                "list_title": reply.get("title"),
+                            }
+
                     if msg_type == "image":
                         img = msg.get("image", {})
                         caption = img.get("caption", "")

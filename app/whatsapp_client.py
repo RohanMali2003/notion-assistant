@@ -179,6 +179,169 @@ class WhatsAppAssistantClient:
                     raise exc
             raise exc
 
+    def send_interactive_buttons(
+        self,
+        to: str,
+        body_text: str,
+        buttons: list[Dict[str, str]],
+        header_text: Optional[str] = None,
+        footer_text: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send an interactive quick-reply button message (up to 3 buttons)."""
+        if not self.token or not self.phone_number_id:
+            logger.warning("WhatsApp credentials missing. Interactive buttons not sent.")
+            return {"status": "skipped", "reason": "missing_credentials"}
+
+        clean_to = re.sub(r"[^\d]", "", to.strip())
+        clean_token = self.token.strip().replace("\r", "").replace("\n", "")
+
+        btn_payload = [
+            {
+                "type": "reply",
+                "reply": {
+                    "id": b.get("id", f"btn_{i}")[:256],
+                    "title": b.get("title", f"Option {i+1}")[:20],
+                },
+            }
+            for i, b in enumerate(buttons[:3])
+        ]
+
+        interactive_obj: Dict[str, Any] = {
+            "type": "button",
+            "body": {"text": body_text},
+            "action": {"buttons": btn_payload},
+        }
+        if header_text:
+            interactive_obj["header"] = {"type": "text", "text": header_text}
+        if footer_text:
+            interactive_obj["footer"] = {"text": footer_text}
+
+        payload: Dict[str, Any] = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": clean_to,
+            "type": "interactive",
+            "interactive": interactive_obj,
+        }
+
+        headers = {
+            "Authorization": f"Bearer {clean_token}",
+            "Content-Type": "application/json",
+        }
+
+        with httpx.Client(timeout=10.0) as client:
+            response = client.post(self.messages_url, json=payload, headers=headers)
+            response.raise_for_status()
+            return response.json()
+
+    def send_interactive_list(
+        self,
+        to: str,
+        body_text: str,
+        button_label: str,
+        sections: list[Dict[str, Any]],
+        header_text: Optional[str] = None,
+        footer_text: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Send an interactive list picker message."""
+        if not self.token or not self.phone_number_id:
+            logger.warning("WhatsApp credentials missing. Interactive list not sent.")
+            return {"status": "skipped", "reason": "missing_credentials"}
+
+        clean_to = re.sub(r"[^\d]", "", to.strip())
+        clean_token = self.token.strip().replace("\r", "").replace("\n", "")
+
+        interactive_obj: Dict[str, Any] = {
+            "type": "list",
+            "body": {"text": body_text},
+            "action": {
+                "button": button_label[:20],
+                "sections": sections,
+            },
+        }
+        if header_text:
+            interactive_obj["header"] = {"type": "text", "text": header_text}
+        if footer_text:
+            interactive_obj["footer"] = {"text": footer_text}
+
+        payload: Dict[str, Any] = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": clean_to,
+            "type": "interactive",
+            "interactive": interactive_obj,
+        }
+
+        headers = {
+            "Authorization": f"Bearer {clean_token}",
+            "Content-Type": "application/json",
+        }
+
+        with httpx.Client(timeout=10.0) as client:
+            response = client.post(self.messages_url, json=payload, headers=headers)
+            response.raise_for_status()
+            return response.json()
+
+    def send_image(
+        self,
+        to: str,
+        image_url: Optional[str] = None,
+        image_bytes: Optional[bytes] = None,
+        caption: str = "",
+    ) -> Dict[str, Any]:
+        """Send an image to WhatsApp via URL or direct binary upload."""
+        if not self.token or not self.phone_number_id:
+            logger.warning("WhatsApp credentials missing. Image not sent.")
+            return {"status": "skipped", "reason": "missing_credentials"}
+
+        clean_to = re.sub(r"[^\d]", "", to.strip())
+        clean_token = self.token.strip().replace("\r", "").replace("\n", "")
+        headers = {"Authorization": f"Bearer {clean_token}"}
+
+        media_id = None
+        if image_bytes:
+            upload_url = f"{self.api_url}/{self.phone_number_id}/media"
+            files = {"file": ("chart.png", image_bytes, "image/png")}
+            data = {"messaging_product": "whatsapp", "type": "image/png"}
+            with httpx.Client(timeout=15.0) as client:
+                res = client.post(upload_url, headers=headers, data=data, files=files)
+                res.raise_for_status()
+                media_id = res.json().get("id")
+
+        payload: Dict[str, Any] = {
+            "messaging_product": "whatsapp",
+            "recipient_type": "individual",
+            "to": clean_to,
+            "type": "image",
+            "image": {},
+        }
+        if media_id:
+            payload["image"]["id"] = media_id
+        elif image_url:
+            payload["image"]["link"] = image_url
+        else:
+            raise ValueError("Either image_url or image_bytes must be provided.")
+
+        if caption:
+            payload["image"]["caption"] = caption
+
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.post(
+                self.messages_url,
+                json=payload,
+                headers={"Authorization": f"Bearer {clean_token}", "Content-Type": "application/json"},
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+    def send_card(self, to: str, card: Any) -> Dict[str, Any]:
+        """Send a composable Card object with text and interactive buttons/list."""
+        text = card.render_text()
+        buttons = card.get_whatsapp_buttons(max_buttons=3)
+        if buttons:
+            return self.send_interactive_buttons(to=to, body_text=text, buttons=buttons)
+        return self.send_message(to=to, text=text)
+
     def download_media_bytes(self, media_id: str, timeout: float = 15.0) -> tuple[bytes, str]:
         """Fetch media URL from WhatsApp Cloud API and download raw binary bytes.
 

@@ -40,16 +40,30 @@ class PersonaRouter:
             return False
         clean = text.strip().lower()
 
-        # Explicit tag/mention triggers for Motion
-        if "@motion" in clean or clean.startswith("motion:") or clean.startswith("motion,") or clean.startswith("/motion"):
+        # Explicit start triggers for Motion
+        if (
+            clean.startswith("@motion")
+            or clean.startswith("motion:")
+            or clean.startswith("motion,")
+            or clean.startswith("/motion")
+            or clean.startswith("motion ")
+            or clean.startswith("ask motion")
+        ):
             return True
 
-        # Explicit tag/mention triggers for Council
-        if "@council" in clean or clean.startswith("council:") or clean.startswith("council,") or clean.startswith("/council") or clean.startswith("council "):
+        # Explicit start triggers for Council
+        if (
+            clean.startswith("@council")
+            or clean.startswith("council:")
+            or clean.startswith("council,")
+            or clean.startswith("/council")
+            or clean.startswith("council ")
+            or clean.startswith("ask council")
+        ):
             return True
 
-        # Explicit strategic keywords
-        if clean.startswith("ask motion") or clean.startswith("motion "):
+        # Check if @motion or @council is on its own line
+        if re.search(r"^\s*@(?:motion|council)\b", text, re.IGNORECASE | re.MULTILINE):
             return True
 
         return False

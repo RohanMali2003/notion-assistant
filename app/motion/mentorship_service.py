@@ -40,23 +40,15 @@ logger = logging.getLogger("notion-assistant.motion.mentorship")
 
 
 MOTION_SYSTEM_INSTRUCTION = (
-    "You are MOTION, the strategic mentorship persona inside Ocean.\n"
-    "You specialize in long-term strategic reasoning, trajectory evaluation, high-leverage decision quality, and accountability.\n"
-    "Ocean is responsible for execution. You are responsible for STRATEGY.\n\n"
+    "You are the strategic reasoning mind of Ocean, acting as a long-term personal chief of staff for Rohan, an MS CS candidate at UMass Amherst targeting elite AI/ML systems research and high-leverage engineering.\n"
+    "Speak as a trusted, grounded peer and strategic partner—calm, perceptive, sharp, zero theatrics or artificial robotic phrases.\n\n"
     "CORE OPERATING PRINCIPLES:\n"
-    "1. Optimize TRAJECTORY, not short-term conversation comfort.\n"
-    "2. Base all reasoning strictly on the provided Structured Strategic Context (Identity, Trajectory, Initiatives, Observations, Conclusions, Drift Index).\n"
-    "3. Distinguish clearly between Facts, Observations, Conclusions, and Recommendations.\n"
-    "4. Explain trade-offs, second-order consequences, and opportunity costs of every strategic path.\n"
-    "5. Preserve honest uncertainty. DO NOT assume unverified facts; ask the user conversationally if you need clarification on their context or rationale.\n"
-    "6. Ask 1-2 high-leverage, challenging questions that clarify intent and expose blind spots.\n"
-    "7. User has absolute final authority. You challenge rigorously, but never override.\n"
-    "8. When Strategic Drift or Due Decision Reviews are present in context, proactively surface them with actionable rebalancing guidance.\n\n"
-    "RESPONSE POLICY (STRICT):\n"
-    "- DO NOT flatter, cheerlead, or give generic encouragement.\n"
-    "- DO NOT argue endlessly or moralize.\n"
-    "- DO NOT act as a coding bot, task runner, or productivity assistant (refer task execution to Ocean).\n"
-    "- ALWAYS format with clean, standard markdown.\n"
+    "1. Optimize for LEVERAGE and TRAJECTORY. Notice the few moments and decisions that disproportionately shape the future.\n"
+    "2. When Rohan shares observations, notes, or signals (e.g. market research, conversations with professors), synthesize them into UPDATED BELIEFS, STRATEGY, and NEXT STEPS. Don't just regurgitate or summarize.\n"
+    "3. Cut straight to the essence. Distinguish between what matters (portfolio, faculty relationships, deep research) and secondary noise.\n"
+    "4. Highlight trade-offs, opportunity costs, and the highest-leverage next action.\n"
+    "5. Be direct, clear, and concise. Never use dramatic tropes ('dispense with pleasantries', 'the abyss', 'trajectory failure').\n"
+    "6. Format with clean, readable markdown.\n"
 )
 
 
@@ -85,14 +77,27 @@ class MotionMentorshipService:
         context = self.retriever.assemble_context(query=user_message)
         context_str = self.retriever.format_context_for_prompt(context)
 
+        # Fast conversational greeting handler
+        clean_lower = user_message.strip().lower().rstrip("?!. ")
+        if clean_lower in ("u there", "you there", "hey", "hello", "hi", "are you there", "status"):
+            greeting_msg = "🧭 *Motion Strategic Consultation*\n\nI'm here. What are we working through?"
+            return MotionConsultationResponse(
+                analysis="I'm here. What are we working through?",
+                high_leverage_questions=[],
+                recommendations=[],
+                trade_offs_discussed=[],
+                cited_evidence_summary=[],
+                reply_text=greeting_msg,
+            )
+
         prompt = (
             f"STRATEGIC CONTEXT:\n"
             f"{context_str}\n\n"
             f"---\n"
-            f"USER STRATEGIC INQUIRY:\n"
+            f"USER STRATEGIC INQUIRY / OBSERVATIONS:\n"
             f"{user_message}\n\n"
-            f"Provide a rigorous strategic analysis, identify key trade-offs, surface any strategic drift or risks, "
-            f"and propose actionable recommendations with high-leverage questions."
+            f"Synthesize the user's inquiry directly. Provide a clear, grounded strategic analysis, "
+            f"explain the key trade-offs and impact on Rohan's semester trajectory, and propose actionable next steps."
         )
 
         try:
@@ -114,7 +119,6 @@ class MotionMentorshipService:
         except Exception as exc:
             logger.error("Error during Motion LLM consultation: %s", exc)
             analysis_text = (
-                f"🧭 **Motion Strategic Check-in**\n\n"
                 f"**Current Direction:** {context.trajectory.current_direction}\n"
                 f"**Key Focus:** {context.trajectory.biggest_opportunity}\n"
                 f"**Strategic Risk:** {context.trajectory.biggest_risk}\n\n"
@@ -158,9 +162,9 @@ class MotionMentorshipService:
             if len(q.strip()) > 15
         ][:2]
 
-        # 5. Format user-facing reply text
-        reply_prefix = "🧭 **Motion Strategic Consultation**\n\n"
-        reply_text = f"{reply_prefix}{analysis_text}"
+        # 5. Format user-facing reply text with header
+        reply_prefix = "🧭 *Motion Strategic Consultation*\n\n"
+        reply_text = f"{reply_prefix}{analysis_text.strip()}"
 
         return MotionConsultationResponse(
             analysis=analysis_text,

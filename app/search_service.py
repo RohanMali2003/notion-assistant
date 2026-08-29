@@ -239,7 +239,7 @@ def answer_second_brain_question(
 
     # Format delivery message
     delivery_lines = [
-        f"🧠 *Second-Brain Answer*\n",
+        f"🧠 *Second-Brain Search*\n",
         clean_ans,
     ]
 

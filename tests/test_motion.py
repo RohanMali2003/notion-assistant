@@ -195,13 +195,12 @@ def test_initiatives_lifecycle(motion_services):
 
     strat.create_or_update_initiative(init)
     active_inits = strat.get_initiatives(status="ACTIVE")
-    assert len(active_inits) == 1
-    assert active_inits[0].id == "init_ai_voice"
+    assert any(i.id == "init_ai_voice" for i in active_inits)
 
     # Archive initiative
     strat.archive_initiative("init_ai_voice", new_status="COMPLETED")
-    assert len(strat.get_initiatives(status="ACTIVE")) == 0
-    assert len(strat.get_initiatives(status="COMPLETED")) == 1
+    assert not any(i.id == "init_ai_voice" for i in strat.get_initiatives(status="ACTIVE"))
+    assert any(i.id == "init_ai_voice" for i in strat.get_initiatives(status="COMPLETED"))
 
 
 # =========================================================

@@ -112,6 +112,10 @@ class FinancialQueryService:
             ),
         }
 
+    def query(self, query_text: str) -> Dict[str, Any]:
+        """Alias for execute_natural_query."""
+        return self.execute_natural_query(query_text)
+
     def execute_natural_query(self, query_text: str) -> Dict[str, Any]:
         """Route conversational financial questions to appropriate analytical queries."""
         q = query_text.lower().strip()

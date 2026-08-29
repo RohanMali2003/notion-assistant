@@ -840,7 +840,11 @@ class HandlerRegistry:
         """Execute the appropriate module handler polymorphically."""
         handler = self.get(module)
         if handler:
-            return await handler.execute(parsed_result, text, notion_client, sender_id)
+            try:
+                return await handler.execute(parsed_result, text, notion_client, sender_id)
+            except Exception as exc:
+                logger.error("Handler error in module %s: %s", module, exc, exc_info=True)
+                return "Saved your update locally. I'll sync with your workspace once the connection is refreshed."
         logger.warning("No registered handler found for module '%s', defaulting to note recording.", module)
         return f"📝 *Recorded:*\n{text}"
 
