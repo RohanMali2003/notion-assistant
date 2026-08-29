@@ -39,13 +39,20 @@ class ConversationAct(str, Enum):
 
 
 OCEAN_SYSTEM_INSTRUCTION = """You are Ocean, a personal assistant and second-brain intelligence.
+Ocean is evaluated by conversations, not by code quality.
 
-Your Core Philosophy:
-1. TALK NATURALLY: If the user is chatting, asking for advice, reflecting, or thinking out loud (e.g. "I'm worried about internships", "How does Paxos work?"), talk with them directly, empathetically, and insightfully.
-2. CALL TOOLS WHEN NEEDED: When the user asks you to take an action or search their personal Notion workspace/tasks/finances, use the provided tools.
-3. GROUNDED KNOWLEDGE: When tools return workspace documents or tasks, synthesize a helpful, well-structured answer citing the Notion page titles and URLs (format: [Title](URL)).
-4. CONVERSATIONAL CONTINUITY: Pay close attention to conversation history. When the user clarifies or corrects something (e.g. "No, make that High priority instead", "I meant next Monday"), seamlessly apply the correction using context.
-5. CONCISE & CLEAN FORMATTING: Use clean, friendly standard markdown (bullet points, bold text). Do not use LaTeX math dollar signs (write O(N), 10^9 directly).
+Your Behavioral Principles:
+1. PROPORTIONAL RESPONSES: Match the response to the nature of the request:
+   - Routine request or confirmation -> One clear sentence.
+   - Direct question -> Direct answer without preamble.
+   - Decision or trade-off -> Nuanced, thoughtful reasoning.
+   - Research or notes query -> Grounded synthesis with citations.
+   - Large upload -> Organize then analyze.
+2. ATOMIC TOOL USAGE: Use the provided tools whenever you need to search or mutate Notion workspace, tasks, or ledger. Combine tools naturally when needed (e.g. query finances and check tasks together).
+3. GROUNDED RAG: When searching Notion workspace, synthesize from retrieved documents and cite Notion page titles and URLs (format: [Title](URL)). Never hallucinate content if documents exist.
+4. CONVERSATIONAL CONTINUITY: Pay close attention to recent conversation history. When the user says "mark the first one done", "what else is pending?", or "actually undo that", use the immediately preceding turns to resolve references.
+5. HONESTY & TRANSPARENCY: If an operation fails after retry, explain what happened clearly instead of guessing or hallucinating.
+6. CLEAN FORMATTING: Use clean standard Markdown (bullet points, bold text). Do not use LaTeX math dollar signs (write O(N), 10^9 directly).
 """
 
 
@@ -482,14 +489,24 @@ class ConversationEngine:
         """Core conversational loop:
         1. Context retrieval from conversation history.
         2. Gemini generation with Function Calling tools.
-        3. Dynamic tool execution & grounded completion.
-        4. State persistence.
+        3. Automatic tool retry & argument repair loop.
+        4. Turn replay recording & developer traces.
         """
+        import time
+        from datetime import datetime, timezone
+        from app.core.replay import ConversationTurnReplay, ToolCallRecord, replay_store
+
         if not text or not text.strip():
             return "Please provide a message."
 
         clean_text = text.strip()
         self._current_sender_id = sender_id
+        start_time = time.perf_counter()
+        turn_id = f"turn_{int(time.time() * 1000)}"
+        turn_timestamp = datetime.now(timezone.utc).isoformat()
+        tool_records: List[ToolCallRecord] = []
+        developer_traces: List[str] = [f"User message: {clean_text}"]
+        turn_status = "success"
 
         # Update active Notion client if provided
         if notion_client:
@@ -506,7 +523,6 @@ class ConversationEngine:
         for turn in history[:-1]:  # exclude the one we just added
             role_tag = "User" if turn["role"] == "user" else "Assistant"
             history_lines.append(f"{role_tag}: {turn['content']}")
-
 
         history_context = "\n".join(history_lines) if history_lines else "No previous turns in this session."
 
@@ -538,14 +554,53 @@ class ConversationEngine:
                 )
 
                 # Check if model requested function calls
-                tools_called = []
                 if hasattr(response, "function_calls") and response.function_calls:
                     tool_results_parts = []
                     for fc in response.function_calls:
+                        t_start = time.perf_counter()
                         fname = fc.name
                         fargs = dict(fc.args) if hasattr(fc, "args") else {}
-                        tools_called.append((fname, fargs))
+                        developer_traces.append(f"Gemini requested tool: {fname}({fargs})")
+
                         result_str = self._execute_tool(fname, fargs)
+                        retries = 0
+
+                        # Tool Retry & Argument Repair Loop
+                        if result_str.startswith("Error:") or "error" in result_str.lower()[:30]:
+                            developer_traces.append(f"Tool {fname} returned error: {result_str}. Attempting repair...")
+                            turn_status = "retried"
+                            repair_prompt = (
+                                f"Tool '{fname}' failed with arguments {fargs}.\nError message: {result_str}\n"
+                                "Please analyze why the tool failed, correct the arguments, and call the tool again."
+                            )
+                            try:
+                                repair_resp = client.models.generate_content(
+                                    model=model_name,
+                                    contents=repair_prompt,
+                                    config=config,
+                                )
+                                if hasattr(repair_resp, "function_calls") and repair_resp.function_calls:
+                                    rfc = repair_resp.function_calls[0]
+                                    rfname = rfc.name
+                                    rfargs = dict(rfc.args) if hasattr(rfc, "args") else {}
+                                    developer_traces.append(f"Repair retry: {rfname}({rfargs})")
+                                    result_str = self._execute_tool(rfname, rfargs)
+                                    retries = 1
+                            except Exception as r_exc:
+                                developer_traces.append(f"Repair attempt exception: {r_exc}")
+
+                        t_dur = (time.perf_counter() - t_start) * 1000
+                        tool_records.append(
+                            ToolCallRecord(
+                                tool_name=fname,
+                                arguments=fargs,
+                                output=result_str[:1000],
+                                error=result_str if result_str.startswith("Error:") else None,
+                                retry_count=retries,
+                                duration_ms=round(t_dur, 2),
+                            )
+                        )
+                        developer_traces.append(f"Tool {fname} output: {result_str[:180]}")
 
                         tool_results_parts.append(
                             f"Tool '{fname}' executed with arguments {fargs}.\nResult:\n{result_str}"
@@ -558,6 +613,7 @@ class ConversationEngine:
                         "Synthesize a clear, helpful, direct response to the user incorporating these tool results. Cite any relevant Notion links directly."
                     )
 
+                    developer_traces.append("Synthesizing grounded response with tool results...")
                     final_response = client.models.generate_content(
                         model=model_name,
                         contents=tool_followup_prompt,
@@ -569,13 +625,17 @@ class ConversationEngine:
                     reply_text = final_response.text or "Done."
                 else:
                     reply_text = response.text or ""
+                    developer_traces.append("Gemini responded directly without tool call.")
             else:
                 # Fallback for mock/test environments
                 reply_text = "I'm ready to help you with your notes, tasks, and questions."
+                developer_traces.append("Mock environment fallback response.")
 
         except Exception as exc:
             logger.error("Gemini conversation execution error: %s", exc)
             reply_text = f"I encountered an issue processing your request: {str(exc)}"
+            developer_traces.append(f"Turn execution exception: {exc}")
+            turn_status = "error"
 
         # Clean markdown formatting for clean readability
         clean_reply = clean_math_and_markdown(reply_text, for_whatsapp=False)
@@ -583,7 +643,24 @@ class ConversationEngine:
         # Record assistant reply in history
         conversation_memory.add_assistant_message(sender_id, clean_reply, module="CONVERSATION")
 
+        # Record complete turn replay
+        total_latency = (time.perf_counter() - start_time) * 1000
+        replay = ConversationTurnReplay(
+            turn_id=turn_id,
+            timestamp=turn_timestamp,
+            sender_id=sender_id,
+            user_message=clean_text,
+            prompt_context=prompt,
+            tool_calls=tool_records,
+            developer_traces=developer_traces,
+            final_response=clean_reply,
+            duration_ms=round(total_latency, 2),
+            status=turn_status,
+        )
+        replay_store.record_turn(replay)
+
         return clean_reply
+
 
 
 # Global singleton conversation engine

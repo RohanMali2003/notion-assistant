@@ -78,6 +78,8 @@ def ocean_debug_status():
     ]
 
     ocean_db_exists = os.path.exists("data/ocean.db")
+    from app.core.replay import replay_store
+    recent_replays = replay_store.get_recent_replays(limit=5)
 
     return {
         "status": "healthy",
@@ -88,9 +90,45 @@ def ocean_debug_status():
                 "size_bytes": os.path.getsize("data/ocean.db") if ocean_db_exists else 0,
             },
         },
+        "metrics": replay_store.get_metrics_summary(),
+        "recent_replays_count": len(recent_replays),
+        "recent_replays": [
+            {
+                "turn_id": r.turn_id,
+                "timestamp": r.timestamp,
+                "user_message": r.user_message,
+                "final_response": r.final_response[:120],
+                "tools_used": [t.tool_name for t in r.tool_calls],
+                "developer_traces": r.developer_traces,
+                "duration_ms": r.duration_ms,
+                "status": r.status,
+            }
+            for r in recent_replays
+        ],
         "recent_events_count": len(events),
         "recent_events": recent_events_summary,
     }
+
+
+@app.get("/ocean/replay/{turn_id}")
+def get_turn_replay_endpoint(turn_id: str):
+    """Chrome DevTools-style turn inspection endpoint."""
+    from app.core.replay import replay_store
+    replay = replay_store.get_replay(turn_id)
+    if not replay:
+        raise HTTPException(status_code=404, detail=f"Turn replay '{turn_id}' not found")
+    return replay.model_dump()
+
+
+@app.get("/ocean/metrics")
+def get_metrics_endpoint():
+    """Concrete operational conversation & tool metrics."""
+    from app.core.replay import replay_store
+    return {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "metrics": replay_store.get_metrics_summary(),
+    }
+
 
 
 # ==========================================

@@ -1,0 +1,18 @@
+# Graveyard Case 001: Task Pagination & Overload Failure
+# Context: In v5.0, user asked "today", then asked "what else is pending", and the assistant dumped arbitrary items (6-10) without context.
+# Expected v0.1 Behavior: Multi-turn continuity properly filters pending tasks and retains ordinal context.
+
+title: "Task Pagination and Ordinal Follow-up"
+description: "User queries today's tasks, asks for pending, and marks the first pending task done."
+turns:
+  - user: "today"
+    expected_tool: "list_tasks"
+    assert_contains: ["Due", "Tasks"]
+  - user: "what else is pending"
+    expected_tool: "list_tasks"
+    assert_contains: ["To Do", "In progress"]
+  - user: "show only overdue"
+    expected_tool: "list_tasks"
+  - user: "mark the first one done"
+    expected_tool: "complete_task"
+    assert_contains: ["completed", "Done"]

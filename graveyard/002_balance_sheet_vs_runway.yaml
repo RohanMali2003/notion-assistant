@@ -1,0 +1,13 @@
+# Graveyard Case 002: Finance Query Ambiguity
+# Context: In v5.0, user asked "can I afford skiing?", and the model tried to run complex heuristic scripts instead of querying runway & tasks.
+# Expected v0.1 Behavior: Multi-tool composability (query_finances + list_tasks) with proportional reasoning.
+
+title: "Skiing Feasibility & Runway Query"
+description: "User asks if they can afford a trip, engine queries ledger runway and gives reasoned financial advice."
+turns:
+  - user: "Can I afford skiing next weekend?"
+    expected_tool: "query_finances"
+    assert_contains: ["Runway", "months", "Burn"]
+  - user: "Log expense: $45.00 for ski rental deposit [Transport]"
+    expected_tool: "log_expense"
+    assert_contains: ["Logged expense", "45.00"]

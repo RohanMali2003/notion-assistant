@@ -1,0 +1,13 @@
+# Graveyard Case 004: URL Ingestion and Grounded Query
+# Context: In v5.0, user saved an article URL, then asked questions about it later, but the assistant answered from generic LLM weights instead of reading the saved Notion document.
+# Expected v0.1 Behavior: Assistant searches Notion workspace, reads document blocks, and provides grounded synthesis with [Title](URL) citations.
+
+title: "URL Ingestion and Grounded Second-Brain Query"
+description: "User pastes an ArXiv/article URL to ingest, then later searches notes and receives grounded citations."
+turns:
+  - user: "https://arxiv.org/abs/2301.00001 - great distributed systems paper"
+    expected_tool: "ingest_url"
+    assert_contains: ["Digested", "Notes"]
+  - user: "Search my notes for distributed consensus and summarize"
+    expected_tool: "search_workspace"
+    assert_contains: ["Notes", "http"]

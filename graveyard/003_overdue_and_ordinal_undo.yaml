@@ -1,0 +1,13 @@
+# Graveyard Case 003: Task Mutation and Immediate Undo
+# Context: In v5.0, user said "mark Pack for College done", then immediately said "actually undo that", and the system got confused between undoing the previous query vs undoing the task mutation.
+# Expected v0.1 Behavior: Undo safely archives/reverts the exact prior mutation.
+
+title: "Task Mutation and Rollback Sequence"
+description: "User marks task completed, then asks to undo."
+turns:
+  - user: "Mark task Pack for College done"
+    expected_tool: "complete_task"
+    assert_contains: ["completed", "Pack for College"]
+  - user: "actually undo that"
+    expected_tool: "undo_last_action"
+    assert_contains: ["Rolled Back", "Reverted"]
