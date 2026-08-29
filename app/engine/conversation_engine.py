@@ -659,6 +659,16 @@ class ConversationEngine:
         )
         replay_store.record_turn(replay)
 
+        # Automated Graveyard Incident Recording
+        try:
+            from app.core.graveyard_collector import auto_record_graveyard_incident
+            auto_record_graveyard_incident(
+                replay=replay,
+                recent_history=history,
+            )
+        except Exception as gy_err:
+            logger.debug("Graveyard collector skipped: %s", gy_err)
+
         return clean_reply
 
 

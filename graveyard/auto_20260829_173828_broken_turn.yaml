@@ -1,0 +1,14 @@
+title: 'Auto-Captured Failure: broken turn'
+captured_at: '2026-08-29T17:36:00Z'
+turn_id: turn_autopsy_scan_1
+sender_id: test_user_scan
+failure_reason: 'Execution Error: turn status was ''error'''
+latency_ms: 50.0
+turns:
+- role: user
+  content: broken turn
+  tools_called: []
+  developer_traces: []
+- role: assistant
+  content: failed
+  status: error
