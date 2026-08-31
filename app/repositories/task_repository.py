@@ -127,6 +127,13 @@ class NotionTaskRepository(TaskRepository):
                 raw_tasks = self.notion_client.search_tasks(query)
             elif hasattr(self.notion_client, "query_tasks_database"):
                 raw_tasks = self.notion_client.query_tasks_database(query=query)
+            elif hasattr(self.notion_client, "get_pending"):
+                all_tasks = self.notion_client.get_pending(limit=100)
+                if query:
+                    clean_query = query.strip().lower()
+                    raw_tasks = [t for t in all_tasks if clean_query in str(t.get("title", "")).lower()]
+                else:
+                    raw_tasks = all_tasks
             else:
                 raw_tasks = []
             return [self._convert_dict_to_entity(t) for t in (raw_tasks or [])[:limit]]
@@ -171,19 +178,42 @@ class NotionTaskRepository(TaskRepository):
         tags: Optional[List[str]] = None,
     ) -> TaskEntity:
         try:
+            schema = {}
+            if hasattr(self.notion_client, "_get_db_properties_schema"):
+                try:
+                    schema = self.notion_client._get_db_properties_schema()
+                except Exception:
+                    schema = {}
+
             properties: Dict[str, Any] = {}
             if status:
-                properties["Status"] = {"status": {"name": status}}
+                if schema.get("Status") == "select":
+                    properties["Status"] = {"select": {"name": status}}
+                else:
+                    properties["Status"] = {"status": {"name": status}}
             if priority:
-                properties["Priority"] = {"select": {"name": priority}}
+                priority_key = "Priority" if (not schema or "Priority" in schema) else "priority"
+                properties[priority_key] = {"select": {"name": priority}}
             if title:
-                properties["Task"] = {"title": [{"text": {"content": title}}]}
+                title_key = "Task name" if (not schema or "Task name" in schema) else ("Task" if "Task" in schema else "Name")
+                properties[title_key] = {"title": [{"text": {"content": title}}]}
             if due_date:
-                properties["Due Date"] = {"date": {"start": due_date}}
+                due_key = "Due date" if (not schema or "Due date" in schema) else ("Due Date" if "Due Date" in schema else "Due date")
+                properties[due_key] = {"date": {"start": due_date}}
             if tags:
-                properties["Tags"] = {"multi_select": [{"name": t} for t in tags]}
+                tag_key = "Tags" if (not schema or "Tags" in schema) else "Tag"
+                if schema.get(tag_key) == "select":
+                    properties[tag_key] = {"select": {"name": tags[0] if tags else ""}}
+                else:
+                    properties[tag_key] = {"multi_select": [{"name": t} for t in tags]}
 
-            if self.notion_client.client:
+            if hasattr(self.notion_client, "_request_with_retry") and getattr(self.notion_client, "client", None):
+                self.notion_client._request_with_retry(
+                    self.notion_client.client.pages.update,
+                    page_id=task_id,
+                    properties=properties,
+                )
+            elif getattr(self.notion_client, "client", None):
                 self.notion_client.client.pages.update(page_id=task_id, properties=properties)
 
             return TaskEntity(

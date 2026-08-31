@@ -22,7 +22,7 @@ from app.notion_client import NotionAssistantClient
 
 
 def check_reminders() -> None:
-    """Fetch reminder candidates and send Telegram notification."""
+    """Fetch reminder candidates, dispatch scheduled alerts, and send summary notification."""
     notion_api_key = os.environ.get("NOTION_API_KEY") or os.environ.get("NOTION_TOKEN")
     notion_tasks_db_id = os.environ.get("NOTION_TASKS_DB_ID") or os.environ.get("NOTION_DATABASE_ID")
     telegram_bot_token = os.environ.get("TELEGRAM_BOT_TOKEN")
@@ -44,20 +44,58 @@ def check_reminders() -> None:
             f"Missing required environment variable(s): [{missing_str}]"
         )
 
+    # 1. Dispatch any due SQLite scheduled reminders
+    try:
+        from app.notifier import dispatch_due_scheduled_reminders
+        dispatched_count = dispatch_due_scheduled_reminders()
+        if dispatched_count > 0:
+            print(f"Dispatched {dispatched_count} due scheduled reminder(s).")
+    except Exception as sched_err:
+        print(f"Scheduled reminders dispatch warning: {sched_err}", file=sys.stderr)
+
+    # 2. Fetch Notion Reminders
     notion_client = NotionAssistantClient(
         token=notion_api_key, database_id=notion_tasks_db_id
     )
 
-    due_soon, high_priority_no_due = notion_client.get_reminder_candidates()
+    overdue_tasks = []
+    due_today_tasks = []
+    due_soon_tasks = []
+    high_priority_no_due = []
 
-    if not due_soon and not high_priority_no_due:
+    categorized = None
+    if hasattr(notion_client, "get_categorized_reminder_candidates"):
+        res = notion_client.get_categorized_reminder_candidates()
+        if isinstance(res, dict):
+            categorized = res
+
+    if categorized is not None:
+        overdue_tasks = categorized.get("overdue", [])
+        due_today_tasks = categorized.get("due_today", [])
+        due_soon_tasks = categorized.get("due_soon", [])
+        high_priority_no_due = categorized.get("high_priority_no_due", [])
+    else:
+        res = notion_client.get_reminder_candidates()
+        if isinstance(res, (tuple, list)) and len(res) >= 2:
+            due_soon_tasks, high_priority_no_due = res[0], res[1]
+        else:
+            due_soon_tasks, high_priority_no_due = [], []
+
+    has_active_tasks = bool(overdue_tasks or due_today_tasks or due_soon_tasks or high_priority_no_due)
+    if not has_active_tasks:
         print("No reminders due soon or high priority without due date.")
         sys.exit(0)
 
     lines = []
+
+    # Due Today & Due Soon
     lines.append("📋 *Due soon*")
-    if due_soon:
-        for task in due_soon:
+    if due_today_tasks or due_soon_tasks:
+        for task in due_today_tasks:
+            title = task.get("title", "Untitled")
+            due_date = task.get("due_date")
+            lines.append(f"• {title} (Due: Today)")
+        for task in due_soon_tasks:
             title = task.get("title", "Untitled")
             due_date = task.get("due_date")
             if due_date:
@@ -68,6 +106,19 @@ def check_reminders() -> None:
         lines.append("None")
 
     lines.append("")
+
+    # Overdue / Procrastination Alert
+    if overdue_tasks:
+        lines.append("⚠️ *Overdue / Procrastination Alert*")
+        for task in overdue_tasks:
+            title = task.get("title", "Untitled")
+            due_date = task.get("due_date", "Unknown")
+            days = task.get("days_overdue", "")
+            days_str = f"Overdue by {days}d - " if days else ""
+            lines.append(f"• {title} ({days_str}Due: {due_date})")
+        lines.append("")
+
+    # High Priority Backlog
     lines.append("🔥 *High priority, no due date*")
     if high_priority_no_due:
         for task in high_priority_no_due:
@@ -76,7 +127,7 @@ def check_reminders() -> None:
     else:
         lines.append("None")
 
-    message = "\n".join(lines)
+    message = "\n".join(lines).strip()
 
     url = f"https://api.telegram.org/bot{telegram_bot_token}/sendMessage"
     payload = {
@@ -136,3 +187,4 @@ if __name__ == "__main__":
         except ImportError:
             pass
     check_reminders()
+

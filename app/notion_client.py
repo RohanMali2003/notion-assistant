@@ -382,6 +382,64 @@ class NotionAssistantClient:
             children=children_blocks,
         )
 
+    def create_leetcode_log_entry(
+        self,
+        problem_name: str,
+        difficulty: str = "Medium",
+        pattern: Optional[str] = None,
+        review_text: str = "",
+        link: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Creates a structured row in Leetcode Problem Log database."""
+        target_db_id = self.leetcode_log_db_id
+        if not target_db_id:
+            raise ValueError("NOTION_LEETCODE_LOG_DB_ID is not configured.")
+
+        schema = self._get_db_properties_schema(target_db_id)
+        today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+        title_key = "Problem Name" if (not schema or "Problem Name" in schema) else "Name"
+        clean_diff = difficulty.capitalize() if difficulty else "Medium"
+        if clean_diff not in ("Easy", "Medium", "Unknown"):
+            clean_diff = "Medium"
+
+        properties: Dict[str, Any] = {
+            title_key: {
+                "title": [{"text": {"content": problem_name}}]
+            },
+            "Difficulty": {
+                "select": {"name": clean_diff}
+            },
+            "Date solved": {
+                "date": {"start": today_str}
+            },
+        }
+
+        if pattern:
+            properties["Pattern"] = {"multi_select": [{"name": pattern}]}
+
+        if link:
+            properties["Link"] = {"url": link}
+
+        if review_text:
+            properties["Review"] = {
+                "rich_text": [{"text": {"content": review_text[:2000]}}]
+            }
+
+        # Build child content blocks
+        children = []
+        for line in review_text.split("\n"):
+            line_clean = line.strip()
+            if line_clean:
+                children.append(create_paragraph_block(line_clean))
+
+        return self._request_with_retry(
+            self.client.pages.create,
+            parent={"database_id": target_db_id},
+            properties=properties,
+            children=children if children else None,
+        )
+
     def create_task(
         self,
         title: str,
@@ -580,14 +638,15 @@ class NotionAssistantClient:
         tasks.sort(key=lambda x: (x["due_date"] is None, x["due_date"] or ""))
         return tasks[offset : offset + limit]
 
-    def get_reminder_candidates(self) -> Tuple[List[TaskDict], List[TaskDict]]:
-        """Returns two lists of task dicts with Status != Done:
-
-        (a) tasks with Due date within the next 2 days
-        (b) tasks with Priority = High and Due date is empty
+    def get_categorized_reminder_candidates(self) -> Dict[str, List[TaskDict]]:
+        """Returns categorized task dicts with Status != Done:
+        - 'overdue': tasks with Due date < today (annotated with days_overdue)
+        - 'due_today': tasks with Due date == today
+        - 'due_soon': tasks with today < Due date <= today + 2 days
+        - 'high_priority_no_due': tasks with Priority = High and no Due date
         """
         if self.client is None:
-            return ([], [])
+            return {"overdue": [], "due_today": [], "due_soon": [], "high_priority_no_due": []}
 
         results: List[Dict[str, Any]] = []
         has_more = True
@@ -611,8 +670,10 @@ class NotionAssistantClient:
             has_more = response.get("has_more", False)
             start_cursor = response.get("next_cursor")
 
-        list_a: List[TaskDict] = []
-        list_b: List[TaskDict] = []
+        overdue: List[TaskDict] = []
+        due_today: List[TaskDict] = []
+        due_soon: List[TaskDict] = []
+        high_priority_no_due: List[TaskDict] = []
 
         today = datetime.now(timezone.utc).date()
         two_days_later = today + timedelta(days=2)
@@ -626,15 +687,40 @@ class NotionAssistantClient:
                 try:
                     date_part = due_date_str[:10]
                     parsed_date = datetime.strptime(date_part, "%Y-%m-%d").date()
-                    if parsed_date <= two_days_later:
-                        list_a.append(task)
+                    if parsed_date < today:
+                        task["days_overdue"] = (today - parsed_date).days
+                        overdue.append(task)
+                    elif parsed_date == today:
+                        due_today.append(task)
+                    elif today < parsed_date <= two_days_later:
+                        due_soon.append(task)
                 except ValueError:
                     pass
             else:
                 if priority_str and str(priority_str).strip().lower() == "high":
-                    list_b.append(task)
+                    high_priority_no_due.append(task)
 
-        return (list_a, list_b)
+        # Sort overdue by oldest first (highest days_overdue)
+        overdue.sort(key=lambda x: x.get("days_overdue", 0), reverse=True)
+        # Sort due_soon by due date ascending
+        due_soon.sort(key=lambda x: x.get("due_date") or "")
+
+        return {
+            "overdue": overdue,
+            "due_today": due_today,
+            "due_soon": due_soon,
+            "high_priority_no_due": high_priority_no_due,
+        }
+
+    def get_reminder_candidates(self) -> Tuple[List[TaskDict], List[TaskDict]]:
+        """Returns two lists of task dicts with Status != Done:
+
+        (a) tasks with Due date within today through the next 2 days
+        (b) tasks with Priority = High and Due date is empty
+        """
+        categorized = self.get_categorized_reminder_candidates()
+        due_list = categorized["due_today"] + categorized["due_soon"]
+        return (due_list, categorized["high_priority_no_due"])
 
     def fetch_pending_reminders(self) -> List[ReminderItem]:
         """Fetch pending tasks/reminders as ReminderItem objects for backward compatibility."""

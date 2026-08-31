@@ -30,6 +30,7 @@ htmlcov/
 data/
 scratch/
 .motion_data/
+graveyard/auto_*.yaml
 
 # OS & Logs
 .DS_Store

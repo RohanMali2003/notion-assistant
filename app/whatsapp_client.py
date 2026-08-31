@@ -229,10 +229,22 @@ class WhatsAppAssistantClient:
             "Content-Type": "application/json",
         }
 
-        with httpx.Client(timeout=10.0) as client:
-            response = client.post(self.messages_url, json=payload, headers=headers)
-            response.raise_for_status()
-            return response.json()
+        try:
+            with httpx.Client(timeout=10.0) as client:
+                response = client.post(self.messages_url, json=payload, headers=headers)
+                response.raise_for_status()
+                return response.json()
+        except Exception as exc:
+            logger.warning(
+                "WhatsApp interactive buttons delivery failed (%s). Falling back to text/template message for %s",
+                exc,
+                clean_to,
+            )
+            return self.send_message(
+                to=clean_to,
+                text=body_text,
+                use_template_fallback=True,
+            )
 
     def send_interactive_list(
         self,

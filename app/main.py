@@ -180,6 +180,18 @@ def _extract_whatsapp_event(payload: Dict[str, Any]) -> Dict[str, Any]:
                         text = msg.get("text", {}).get("body", "") if isinstance(msg.get("text"), dict) else str(msg.get("text", ""))
                         return {"sender": sender, "type": "text", "text": text}
 
+                    if msg_type in ("audio", "voice"):
+                        audio_obj = msg.get(msg_type, {})
+                        media_id = audio_obj.get("id")
+                        mime_type = audio_obj.get("mime_type", "audio/ogg")
+                        return {
+                            "sender": sender,
+                            "type": "audio",
+                            "media_id": media_id,
+                            "mime_type": mime_type,
+                            "text": None,
+                        }
+
                     if msg_type == "interactive":
                         interactive = msg.get("interactive", {})
                         i_type = interactive.get("type")
@@ -218,13 +230,45 @@ async def whatsapp_webhook(
     event = _extract_whatsapp_event(payload)
     sender_phone = event.get("sender")
     text = event.get("text")
+    event_type = event.get("type")
 
-    if not sender_phone or not text:
-        logger.info("WhatsApp webhook received non-message or empty event.")
+    if not sender_phone:
+        logger.info("WhatsApp webhook received empty sender.")
         return PlainTextResponse(content="EVENT_RECEIVED", status_code=200)
 
     whatsapp_client = WhatsAppAssistantClient()
     notion_client = NotionAssistantClient()
+
+    # Handle Audio / Voice Note Ingestion
+    if event_type == "audio":
+        media_id = event.get("media_id")
+        mime_type = event.get("mime_type", "audio/ogg")
+        if media_id:
+            try:
+                audio_bytes, mime = await run_in_threadpool(
+                    whatsapp_client.download_media_bytes, media_id=media_id
+                )
+                from app.ai import transcribe_audio_bytes
+                transcript = await run_in_threadpool(
+                    transcribe_audio_bytes, audio_bytes=audio_bytes, mime_type=mime
+                )
+                if transcript and transcript.strip():
+                    text = f"🎙️ [Voice Memo] {transcript.strip()}"
+                    logger.info("Transcribed WhatsApp voice note for %s: %s", sender_phone, transcript[:80])
+                else:
+                    await run_in_threadpool(
+                        whatsapp_client.send_message,
+                        to=sender_phone,
+                        text="🎙️ _Couldn't hear that clearly. Could you resend or type it out?_",
+                    )
+                    return PlainTextResponse(content="EVENT_RECEIVED", status_code=200)
+            except Exception as exc:
+                logger.error("Failed to process WhatsApp audio memo: %s", exc)
+                return PlainTextResponse(content="EVENT_RECEIVED", status_code=200)
+
+    if not text:
+        logger.info("WhatsApp webhook received non-text event.")
+        return PlainTextResponse(content="EVENT_RECEIVED", status_code=200)
 
     try:
         await process_incoming_text_message(

@@ -97,3 +97,53 @@ def test_whatsapp_send_message_fallback_on_24h_window(mock_post, env_setup):
     second_call_kwargs = mock_post.call_args_list[1][1]
     assert second_call_kwargs["json"]["type"] == "template"
     assert second_call_kwargs["json"]["template"]["name"] == "ocean_notification"
+
+
+@patch("httpx.Client.post")
+def test_whatsapp_send_interactive_buttons_fallback(mock_post, env_setup):
+    import httpx
+
+    # Interactive call fails due to 24h window
+    err_resp = MagicMock()
+    err_resp.status_code = 400
+    err_resp.json.return_value = {
+        "error": {
+            "message": "Message failed to send because more than 24 hours have passed",
+            "type": "OAuthException",
+            "code": 131047,
+        }
+    }
+    http_err = httpx.HTTPStatusError("24h window expired", request=MagicMock(), response=err_resp)
+
+    ok_resp = MagicMock()
+    ok_resp.status_code = 200
+    ok_resp.json.return_value = {"messages": [{"id": "wamid.btn_fallback"}]}
+
+    mock_post.side_effect = [http_err, ok_resp]
+
+    client = WhatsAppAssistantClient()
+    buttons = [{"id": "done_today", "title": "Done"}]
+    res = client.send_interactive_buttons(to="1234567890", body_text="Evening checkin", buttons=buttons)
+
+    assert res == {"messages": [{"id": "wamid.btn_fallback"}]}
+    assert mock_post.call_count == 2
+
+
+@patch("httpx.Client.get")
+def test_whatsapp_download_media_bytes(mock_get, env_setup):
+    meta_resp = MagicMock()
+    meta_resp.status_code = 200
+    meta_resp.json.return_value = {"url": "https://lookaside.fbsbx.com/file.ogg", "mime_type": "audio/ogg"}
+
+    file_resp = MagicMock()
+    file_resp.status_code = 200
+    file_resp.content = b"fake_audio_bytes"
+
+    mock_get.side_effect = [meta_resp, file_resp]
+
+    client = WhatsAppAssistantClient()
+    data, mime = client.download_media_bytes("media_12345")
+
+    assert data == b"fake_audio_bytes"
+    assert mime == "audio/ogg"
+

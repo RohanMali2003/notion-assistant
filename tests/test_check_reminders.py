@@ -108,3 +108,41 @@ def test_telegram_send_failure(monkeypatch):
             check_reminders()
 
         assert exc_info.value.code != 0
+
+
+def test_categorized_reminders_with_overdue_and_due_today(monkeypatch):
+    """Test formatting with categorized candidate dictionary containing overdue and today tasks."""
+    monkeypatch.setenv("NOTION_API_KEY", "fake_key")
+    monkeypatch.setenv("NOTION_TASKS_DB_ID", "fake_db")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "fake_bot_token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "fake_chat_id")
+
+    categorized_data = {
+        "due_today": [{"title": "Leetcode Daily", "due_date": "2026-08-30"}],
+        "due_soon": [{"title": "Review Paper", "due_date": "2026-08-31"}],
+        "overdue": [{"title": "Berkshire Dining", "due_date": "2026-08-13", "days_overdue": 17}],
+        "high_priority_no_due": [{"title": "Ask GOATmini", "due_date": None}],
+    }
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"ok": True}
+
+    with patch("cron.check_reminders.NotionAssistantClient") as mock_notion_cls, \
+         patch("cron.check_reminders.requests.post", return_value=mock_response) as mock_post:
+
+        mock_notion_inst = MagicMock()
+        mock_notion_inst.get_categorized_reminder_candidates.return_value = categorized_data
+        mock_notion_cls.return_value = mock_notion_inst
+
+        check_reminders()
+
+        mock_post.assert_called_once()
+        payload = mock_post.call_args[1]["json"]
+        assert "Due soon" in payload["text"]
+        assert "Leetcode Daily (Due: Today)" in payload["text"]
+        assert "Review Paper (Due: 2026-08-31)" in payload["text"]
+        assert "Overdue / Procrastination Alert" in payload["text"]
+        assert "Berkshire Dining (Overdue by 17d - Due: 2026-08-13)" in payload["text"]
+        assert "Ask GOATmini" in payload["text"]
+

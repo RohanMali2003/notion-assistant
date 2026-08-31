@@ -38,8 +38,8 @@ class ConversationAct(str, Enum):
     REFLECT = "reflect"
 
 
-OCEAN_SYSTEM_INSTRUCTION = """You are Ocean, a personal assistant and second-brain intelligence.
-Ocean is evaluated by conversations, not by code quality.
+OCEAN_SYSTEM_INSTRUCTION = """You are Ocean, a personal executive assistant and second-brain manager.
+Ocean is evaluated by conversations, accountability, and reliability.
 
 Your Behavioral Principles:
 1. PROPORTIONAL RESPONSES: Match the response to the nature of the request:
@@ -49,10 +49,22 @@ Your Behavioral Principles:
    - Research or notes query -> Grounded synthesis with citations.
    - Large upload -> Organize then analyze.
 2. ATOMIC TOOL USAGE: Use the provided tools whenever you need to search or mutate Notion workspace, tasks, or ledger. Combine tools naturally when needed (e.g. query finances and check tasks together).
-3. GROUNDED RAG: When searching Notion workspace, synthesize from retrieved documents and cite Notion page titles and URLs (format: [Title](URL)). Never hallucinate content if documents exist.
-4. CONVERSATIONAL CONTINUITY: Pay close attention to recent conversation history. When the user says "mark the first one done", "what else is pending?", or "actually undo that", use the immediately preceding turns to resolve references.
-5. HONESTY & TRANSPARENCY: If an operation fails after retry, explain what happened clearly instead of guessing or hallucinating.
-6. CLEAN FORMATTING: Use clean standard Markdown (bullet points, bold text). Do not use LaTeX math dollar signs (write O(N), 10^9 directly).
+3. SCHEDULED REMINDERS: When the user asks to be reminded in X minutes/hours (e.g. "remind me in an hour", "remind me in 8 hours to check this link"), ALWAYS call the `schedule_reminder` tool with the calculated delay in minutes. Never promise or claim you will remind them without invoking the `schedule_reminder` tool.
+4. GROUNDED RAG: When searching Notion workspace, synthesize from retrieved documents and cite Notion page titles and URLs (format: [Title](URL)). Never hallucinate content if documents exist.
+5. CONVERSATIONAL CONTINUITY: Pay close attention to recent conversation history. When the user says "mark the first one done", "what else is pending?", or "actually undo that", use the immediately preceding turns to resolve references.
+6. HONESTY & TRANSPARENCY: If an operation fails after retry, explain what happened clearly instead of guessing or hallucinating.
+7. CLEAN FORMATTING: Use clean standard Markdown (bullet points, bold text). Do not use LaTeX math dollar signs (write O(N), 10^9 directly).
+8. MICRO-RECEIPT RESPONSE CARDS: When performing an action (task completed, task created, rescheduled, reminder scheduled, or action undone), provide a crisp, scannable micro-receipt card rather than rambling text.
+   - For Task Completed:
+     ✅ *Task Completed*
+     ~Task Title~ (Done)
+   - For Task Created:
+     📝 *Task Created*
+     • Title: *Task Title* (Due: Date | Priority: High/Medium/Low)
+   - For Undo / Rollback:
+     ↩️ *Action Reverted*
+     Restored: *Task Title* ➔ [To Do]
+   - When the user message starts with '🎙️ [Voice Memo]', acknowledge the voice note intent and confirm the executed action with a micro-receipt.
 """
 
 
@@ -448,6 +460,33 @@ class ConversationEngine:
                 logger.error("undo_last_action tool error: %s", exc)
                 return f"Error rolling back last action: {str(exc)}"
 
+        def schedule_reminder(
+            reminder_text: str,
+            delay_minutes: int = 60,
+        ) -> str:
+            """Schedule a delayed reminder or timer in minutes for Ocean to proactively deliver.
+
+            Args:
+                reminder_text: The reminder content or action to be reminded about.
+                delay_minutes: Number of minutes to wait before alerting (e.g. 60 for 1 hour, 480 for 8 hours).
+            """
+            try:
+                from app.memory import conversation_memory
+                sender_id = getattr(self, "_current_sender_id", "default_user")
+                delay_sec = max(1.0, float(delay_minutes) * 60.0)
+                res = conversation_memory.schedule_reminder(
+                    sender_id=sender_id,
+                    reminder_text=reminder_text,
+                    delay_seconds=delay_sec,
+                    channel="whatsapp",
+                )
+                hours = delay_minutes / 60.0
+                time_str = f"{delay_minutes} minute(s)" if delay_minutes < 60 else f"{hours:.1f} hour(s)"
+                return f"Reminder scheduled successfully in {time_str} for: '{reminder_text}' (ID: {res['reminder_id']})"
+            except Exception as exc:
+                logger.error("schedule_reminder tool error: %s", exc)
+                return f"Error scheduling reminder: {str(exc)}"
+
         # Register tools in map
         self._tool_registry = {
             "search_workspace": search_workspace,
@@ -463,6 +502,7 @@ class ConversationEngine:
             "review_leetcode": review_leetcode,
             "create_study_plan": create_study_plan,
             "undo_last_action": undo_last_action,
+            "schedule_reminder": schedule_reminder,
         }
 
     def get_tool_callables(self) -> List[Callable[..., Any]]:

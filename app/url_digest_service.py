@@ -42,16 +42,17 @@ def execute_url_digest_pipeline(
 
     # 2. Summarize & Extract Takeaways with Gemini
     prompt = (
-        f"You are Ocean, a second-brain intelligence.\n\n"
+        f"You are Ocean, a personal executive assistant and second-brain manager.\n\n"
         f"URL: {canonical_url}\n"
         f"Title: {title}\n"
         f"User Comment: {user_comment or 'None'}\n\n"
         f"Article Content:\n{raw_text[:6000]}\n\n"
         "Instructions:\n"
-        "1. Write a 1-sentence Executive Takeaway.\n"
-        "2. Provide 3-5 bullet point Key Highlights (technical depth, insights, architectural decisions).\n"
-        "3. Provide 2-3 Core Concepts/Tags (e.g. Distributed Systems, Memory Management, LLM Fine-Tuning).\n"
-        "4. DO NOT use LaTeX math ($...$). Write clean standard Markdown."
+        "1. Write a 1-sentence Executive TL;DR.\n"
+        "2. Provide 3-4 Key Highlights / Architectural Takeaways (technical depth, high ROI insights).\n"
+        "3. Provide Actionable Implementation Ideas / Next Steps (concrete tools, workflows, or experiments the user could adopt or evaluate).\n"
+        "4. Provide 2-3 Core Concepts/Tags (e.g. Self-Hosting, Distributed Systems, Optimization).\n"
+        "5. DO NOT use LaTeX math ($...$). Write clean standard Markdown."
     )
 
     model_name = get_gemini_model(default=DEFAULT_GEMINI_MODEL)

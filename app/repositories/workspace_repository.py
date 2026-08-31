@@ -95,8 +95,13 @@ class NotionWorkspaceRepository(WorkspaceRepository):
         sender_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         try:
-            docs = self.search_workspace(target_query, limit=1)
-            target_id = docs[0].id if docs else None
+            target_id = None
+            # If target_query is already an ID (UUID format)
+            if len(target_query.replace("-", "")) == 32:
+                target_id = target_query
+            else:
+                docs = self.search_workspace(target_query, limit=1)
+                target_id = docs[0].id if docs else None
             
             if target_id and getattr(self.notion_client, "client", None):
                 from app.notion_utils import build_notion_block

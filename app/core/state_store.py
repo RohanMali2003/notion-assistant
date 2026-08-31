@@ -139,6 +139,19 @@ class SQLiteStateStore:
                     created_at REAL NOT NULL,
                     expires_at REAL NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS scheduled_reminders (
+                    id TEXT PRIMARY KEY,
+                    sender_id TEXT NOT NULL,
+                    reminder_text TEXT NOT NULL,
+                    trigger_at REAL NOT NULL,
+                    created_at REAL NOT NULL,
+                    channel TEXT DEFAULT 'whatsapp',
+                    recipient TEXT,
+                    status TEXT DEFAULT 'pending'
+                );
+                CREATE INDEX IF NOT EXISTS idx_reminders_trigger_status
+                    ON scheduled_reminders(trigger_at, status);
                 """
             )
             conn.commit()
@@ -722,6 +735,83 @@ class SQLiteStateStore:
             conn.execute("DELETE FROM active_workflows WHERE sender_id = ?", (sender_id,))
 
     # -------------------------------------------------------------------------
+    # Scheduled Reminders
+    # -------------------------------------------------------------------------
+
+    def schedule_reminder(
+        self,
+        sender_id: str,
+        reminder_text: str,
+        delay_seconds: float,
+        channel: str = "whatsapp",
+        recipient: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Persist a scheduled reminder to trigger in `delay_seconds`."""
+        now = time.time()
+        trigger_at = now + max(0.0, float(delay_seconds))
+        reminder_id = f"rem_{uuid.uuid4().hex[:12]}"
+        with self._lock, self._get_connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO scheduled_reminders (id, sender_id, reminder_text, trigger_at, created_at, channel, recipient, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+                """,
+                (reminder_id, sender_id, reminder_text.strip(), trigger_at, now, channel, recipient),
+            )
+        return {
+            "reminder_id": reminder_id,
+            "sender_id": sender_id,
+            "reminder_text": reminder_text.strip(),
+            "trigger_at": trigger_at,
+            "delay_seconds": delay_seconds,
+            "status": "pending",
+        }
+
+    def get_due_reminders(self, now: Optional[float] = None) -> List[Dict[str, Any]]:
+        """Fetch all pending scheduled reminders whose trigger_at <= now."""
+        current_time = now if now is not None else time.time()
+        with self._lock, self._get_connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, sender_id, reminder_text, trigger_at, created_at, channel, recipient, status
+                FROM scheduled_reminders
+                WHERE trigger_at <= ? AND status = 'pending'
+                ORDER BY trigger_at ASC
+                """,
+                (current_time,),
+            ).fetchall()
+            return [
+                {
+                    "id": r["id"],
+                    "sender_id": r["sender_id"],
+                    "reminder_text": r["reminder_text"],
+                    "trigger_at": r["trigger_at"],
+                    "created_at": r["created_at"],
+                    "channel": r["channel"],
+                    "recipient": r["recipient"],
+                    "status": r["status"],
+                }
+                for r in rows
+            ]
+
+    def mark_reminder_dispatched(self, reminder_id: str) -> None:
+        """Mark a scheduled reminder as completed/dispatched."""
+        with self._lock, self._get_connection() as conn:
+            conn.execute(
+                "UPDATE scheduled_reminders SET status = 'completed' WHERE id = ?",
+                (reminder_id,),
+            )
+
+    def cancel_scheduled_reminders(self, sender_id: str) -> int:
+        """Cancel all pending scheduled reminders for a sender."""
+        with self._lock, self._get_connection() as conn:
+            cursor = conn.execute(
+                "UPDATE scheduled_reminders SET status = 'cancelled' WHERE sender_id = ? AND status = 'pending'",
+                (sender_id,),
+            )
+            return cursor.rowcount
+
+    # -------------------------------------------------------------------------
     # Clear / Maintenance
     # -------------------------------------------------------------------------
 
@@ -735,6 +825,7 @@ class SQLiteStateStore:
                 conn.execute("DELETE FROM mutation_history WHERE sender_id = ?", (sender_id,))
                 conn.execute("DELETE FROM daily_missions WHERE sender_id = ?", (sender_id,))
                 conn.execute("DELETE FROM active_workflows WHERE sender_id = ?", (sender_id,))
+                conn.execute("DELETE FROM scheduled_reminders WHERE sender_id = ?", (sender_id,))
             else:
                 conn.execute("DELETE FROM conversation_messages")
                 conn.execute("DELETE FROM conversation_sessions")
@@ -744,3 +835,4 @@ class SQLiteStateStore:
                 conn.execute("DELETE FROM idempotency_records")
                 conn.execute("DELETE FROM daily_missions")
                 conn.execute("DELETE FROM active_workflows")
+                conn.execute("DELETE FROM scheduled_reminders")

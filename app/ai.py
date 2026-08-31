@@ -171,3 +171,37 @@ def generate_text(
         raise
 
 
+def transcribe_audio_bytes(
+    audio_bytes: bytes,
+    mime_type: str = "audio/ogg",
+    prompt: Optional[str] = None,
+    client: Optional[Any] = None,
+) -> str:
+    """Transcribes audio bytes into text using Gemini multimodal capabilities."""
+    try:
+        active_client = client or get_gemini_client()
+        model_name = get_gemini_model()
+        gen_types = get_genai_types()
+
+        instruction = (
+            prompt
+            or "Transcribe the following voice note audio accurately into plain English text. "
+            "Do not add any preamble, conversational filler, or commentary—just output the spoken words."
+        )
+
+        if gen_types is not None and hasattr(gen_types, "Part"):
+            audio_part = gen_types.Part.from_bytes(data=audio_bytes, mime_type=mime_type)
+            contents = [audio_part, instruction]
+        else:
+            contents = [{"inline_data": {"mime_type": mime_type, "data": audio_bytes}}, instruction]
+
+        response = active_client.models.generate_content(
+            model=model_name,
+            contents=contents,
+        )
+        return (response.text or "").strip()
+    except Exception as exc:
+        logger.error("Voice note audio transcription failed: %s", exc)
+        return ""
+
+

@@ -118,15 +118,20 @@ def analyze_leetcode_solution(
     # Persist review into Notion
     try:
         notion = notion_client or NotionAssistantClient()
-        ws_repo = NotionWorkspaceRepository(notion)
-        items = [
-            {"title": f"🧩 [LeetCode Review] {problem_title}"},
-        ]
-        for line in analysis.split("\n"):
-            if line.strip():
-                items.append({"title": line.strip()})
-
-        ws_repo.append_entry(target_query="LeetCode Log", items=items)
+        if hasattr(notion, "create_leetcode_log_entry") and notion.leetcode_log_db_id:
+            notion.create_leetcode_log_entry(
+                problem_name=problem_title,
+                difficulty="Medium",
+                pattern=None,
+                review_text=analysis,
+            )
+        else:
+            ws_repo = NotionWorkspaceRepository(notion)
+            items = [{"title": f"🧩 [LeetCode Review] {problem_title}"}]
+            for line in analysis.split("\n"):
+                if line.strip():
+                    items.append({"title": line.strip()})
+            ws_repo.append_entry(target_query="LeetCode Log", items=items)
     except Exception as exc:
         logger.warning("Could not record LeetCode review in Notion: %s", exc)
 

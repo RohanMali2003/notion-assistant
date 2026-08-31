@@ -76,3 +76,49 @@ def send_notification(
     return result
 
 
+def dispatch_due_scheduled_reminders(
+    state_store: Optional[Any] = None,
+    whatsapp_client: Optional[Any] = None,
+    telegram_client: Optional[Any] = None,
+) -> int:
+    """Fetch and deliver any scheduled reminders that are currently due."""
+    try:
+        import os
+        from app.memory import conversation_memory
+
+        store = state_store or conversation_memory
+        due_items = store.get_due_reminders()
+        if not due_items:
+            return 0
+
+        dispatched_count = 0
+        default_phone = os.environ.get("WHATSAPP_PHONE_NUMBER") or os.environ.get("DEFAULT_RECIPIENT_PHONE")
+        default_tg = os.environ.get("TELEGRAM_CHAT_ID")
+
+        for item in due_items:
+            reminder_id = item["id"]
+            reminder_text = item["reminder_text"]
+            recipient = item.get("recipient")
+            channel = item.get("channel", "whatsapp")
+
+            formatted_text = f"⏰ *Scheduled Reminder Alert*\n\n{reminder_text}"
+
+            to_phone = recipient if (recipient and (recipient.startswith("+") or recipient.isdigit())) else default_phone
+            chat_id = recipient if (channel == "telegram" or (recipient and not recipient.startswith("+") and not recipient.isdigit())) else default_tg
+
+            send_notification(
+                text=formatted_text,
+                to_phone=to_phone,
+                chat_id=chat_id,
+                whatsapp_client=whatsapp_client,
+                telegram_client=telegram_client,
+            )
+            store.mark_reminder_dispatched(reminder_id)
+            dispatched_count += 1
+
+        return dispatched_count
+    except Exception as exc:
+        logger.error("Error dispatching scheduled reminders: %s", exc)
+        return 0
+
+

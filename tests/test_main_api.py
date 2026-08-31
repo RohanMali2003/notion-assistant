@@ -92,3 +92,44 @@ def test_chat_endpoint(mock_process):
     data = response.json()
     assert data["reply"] == "Here are your tasks for today."
     assert data["sender_id"] == "test_user_42"
+
+
+@patch("app.main.process_incoming_text_message", new_callable=AsyncMock)
+@patch("app.whatsapp_client.WhatsAppAssistantClient.download_media_bytes")
+@patch("app.ai.transcribe_audio_bytes")
+def test_whatsapp_webhook_post_audio(mock_transcribe, mock_download, mock_process):
+    mock_download.return_value = (b"fake_audio_data", "audio/ogg")
+    mock_transcribe.return_value = "Remind me to submit CICS app tomorrow"
+    mock_process.return_value = "Reminder scheduled."
+
+    payload = {
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "messages": [
+                                {
+                                    "from": "15551234567",
+                                    "type": "audio",
+                                    "audio": {
+                                        "id": "audio_msg_999",
+                                        "mime_type": "audio/ogg",
+                                    },
+                                }
+                            ]
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+    response = client.post("/webhook", json=payload)
+    assert response.status_code == 200
+    assert response.text == "EVENT_RECEIVED"
+    mock_download.assert_called_once_with(media_id="audio_msg_999")
+    mock_transcribe.assert_called_once()
+    mock_process.assert_awaited_once()
+    call_text = mock_process.call_args[1]["text"]
+    assert "Remind me to submit CICS app tomorrow" in call_text
+
